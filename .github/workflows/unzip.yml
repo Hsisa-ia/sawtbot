@@ -1,0 +1,17 @@
+name: unzip
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o "sawtbot (1).zip"
+          rm "sawtbot (1).zip" .github/workflows/unzip.yml
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -m unzip
+          git push
