@@ -16,9 +16,11 @@ class VoiceService : Service(), RecognitionListener {
     companion object { var instance: VoiceService? = null }
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var continuous = false
+    private var continuous = true
     private val restart = Runnable { listen() }
     private var chain = 0
+
+    private val wakeWords = listOf("حسيسه", "حسيسا", "حسيس", "اسيسه", "حسيه", "بوت")
 
     private var tts: TextToSpeech? = null
     private var voiceReady = false
@@ -40,7 +42,6 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
-    // الميكرو كيسكت ملي البوت كيهضر، باش ما يسمعش راسو
     fun say(text: String) {
         if (!voiceReady) { toast(text); return }
         speaking = true
@@ -59,21 +60,23 @@ class VoiceService : Service(), RecognitionListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("bot", "البوت", NotificationManager.IMPORTANCE_LOW))
-        val note = Notification.Builder(this, "bot").setContentTitle("البوت خدام")
+        manager.createNotificationChannel(NotificationChannel("bot", "حسيسة", NotificationManager.IMPORTANCE_LOW))
+        val note = Notification.Builder(this, "bot").setContentTitle("حسيسة كتسمع، قول حسيسة قبل الأمر")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).build()
         if (Build.VERSION.SDK_INT >= 30) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, note)
         instance = this
-        toast("البوت خدام")
-        return START_NOT_STICKY
+        continuous = true
+        toast("حسيسة كتسمع")
+        handler.postDelayed(restart, 800)
+        return START_STICKY
     }
 
-    fun listenOnce() { tts?.stop(); speaking = false; continuous = false; listen() }
+    fun listenOnce() { tts?.stop(); speaking = false; continuous = true; listen() }
 
     fun toggleContinuous() {
         continuous = !continuous
-        toast(if (continuous) "كنسمع... قول «بوت» قبل الأمر" else "سكت")
+        toast(if (continuous) "كنسمع... قول حسيسة قبل الأمر" else "سكت")
         if (continuous) listen() else stopListening()
     }
 
@@ -85,33 +88,32 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun listen() {
         stopListening()
+        if (!continuous || speaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("خاصك تطبيق Google باش يفهم الصوت"); return }
         val r = SpeechRecognizer.createSpeechRecognizer(this)
         r.setRecognitionListener(this)
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA"))
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         recognizer = r
-        if (!continuous) toast("هضر...")
     }
 
     override fun onResults(results: Bundle?) {
         val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
         if (heard != null) handle(heard)
-        if (continuous && !speaking) handler.postDelayed(restart, 700)
+        if (continuous && !speaking) handler.postDelayed(restart, 400)
     }
 
     private fun handle(heard: String) {
         var words = heard.trim().split(Regex("\\s+"))
-        if (continuous) {
-            val i = words.indexOfFirst { Commands.norm(it) == "بوت" }
-            if (i < 0) return
-            words = words.drop(i + 1)
-        }
-        if (words.isEmpty()) return
+        val i = words.indexOfFirst { Commands.norm(it) in wakeWords }
+        if (i < 0) return
+        words = words.drop(i + 1)
+        if (words.isEmpty()) { say("آه، شنو بغيتي؟"); return }
         val first = Commands.norm(words[0])
         if (first == "سكت" || first == "وقف" || first == "صافي") {
-            continuous = false; chain++; stopListening(); toast("سكت"); return
+            continuous = false; chain++; stopListening(); toast("سكت، برك على الميك باش نعاود نسمع"); return
         }
         if (first == "حبس" || first == "باراكا") {
             chain++; Agent.stop(); Commands.stopScroll(); say("حبست"); return
@@ -121,12 +123,11 @@ class VoiceService : Service(), RecognitionListener {
         toast(words.joinToString(" "))
         control.guard = false
         val all = words.joinToString(" ") { Commands.norm(it) }
-        if (all == "اكد" || all == "اه" || all == "ايه") { Agent.confirm(this, control); return }
+        if (all == "اكد" || all == "اه" || all == "ايه" || all == "واخا") { Agent.confirm(this, control); return }
         chain++
         runSteps(control, splitSteps(words), 0, chain)
     }
 
-    // "دخل ديسكورد ومن بعد دخل أول فويس" -> جوج خطوات، بلا Gemini
     private fun splitSteps(words: List<String>): List<List<String>> {
         val steps = mutableListOf<List<String>>()
         var cur = mutableListOf<String>()
@@ -153,15 +154,13 @@ class VoiceService : Service(), RecognitionListener {
         } else if (Agent.key(this).isEmpty()) {
             toast("ما عرفتش: " + step.joinToString(" "))
         } else {
-            // غير الخطوة اللي ما فهمهاش هي اللي تمشي لـ Gemini
             Agent.ask(this, control, step.joinToString(" "))
         }
     }
 
     override fun onError(error: Int) {
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { continuous = false; toast("ما عنديش صلاحية الميكرو") }
-        else if (continuous) handler.postDelayed(restart, 1200)
-        else toast("ما سمعتش مزيان (خطأ $error)")
+        else if (continuous && !speaking) handler.postDelayed(restart, 600)
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
