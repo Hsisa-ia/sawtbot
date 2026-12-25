@@ -28,25 +28,48 @@ object Commands {
     private var scrolling = false
     fun stopScroll() { scrolling = false }
 
-    private val enter = listOf("دخل", "ادخل", "حل", "افتح", "شغل", "سير", "مشي", "امشي", "روح")
-    private val exit = listOf("خرج", "سد", "حيد", "سكر")
-    private val down = listOf("هبط", "نزل", "كمل", "زيد", "دفع")
+    private val enter = listOf("دخل", "ادخل", "حل", "افتح", "شغل", "سير", "مشي", "امشي", "روح",
+        "زيد", "كمل", "وري", "بين", "جيب", "طلع", "دخلي", "حلي", "شغلي", "سيري")
+    private val exit = listOf("خرج", "سد", "حيد", "سكر", "قفل", "خرجي", "سدي")
+    private val down = listOf("هبط", "نزل", "كمل", "زيد", "دفع", "هبطي", "دوري")
     private val up = listOf("طلع", "صعد", "رجع لفوق", "زيد لفوق", "دور لفوق")
-    private val pressVerbs = listOf("برك", "ضغط", "اضغط", "دوس", "كليكي", "ورك")
-    private val searchVerbs = listOf("قلب", "بحث", "حوس", "دور", "فتش")
-    private val sendVerbs = listOf("صيفط", "سيفط", "ارسل", "بعث", "دوز")
-    private val writeVerbs = listOf("كتب", "اكتب", "وكتب", "كتبليه", "وكتبليه")
-    private val callVerbs = listOf("عيط", "اتصل", "صوني", "دق", "كلم")
+    private val pressVerbs = listOf("برك", "ضغط", "اضغط", "دوس", "كليكي", "ورك", "ضرب", "خبط",
+        "لمس", "اختار", "ختار", "بركي", "دوسي")
+    private val searchVerbs = listOf("قلب", "بحث", "حوس", "دور", "فتش", "شوف", "لقى", "لقي")
+    private val sendVerbs = listOf("صيفط", "سيفط", "ارسل", "بعث", "دوز", "وصل", "صيفطليه", "صيفطليها")
+    private val writeVerbs = listOf("كتب", "اكتب", "وكتب", "كتبليه", "وكتبليه", "كتبليها", "سجل", "دون", "حط")
+    private val callVerbs = listOf("عيط", "اتصل", "صوني", "دق", "كلم", "عيطليه", "عيطليها")
+    private val backPhrases = listOf("رجع لور", "رجع للوراء", "ولي لور", "عاود رجع", "رجع كيفما كنت",
+        "حيد هاد الصفحه", "خرج من هنا", "خرج من هاد البلاصه", "رجعني لور")
+    private val homePhrases = listOf("سد هاد التطبيق", "سد هادا", "خرج من هاد التطبيق", "سكر هادا",
+        "قفل هاد التطبيق", "حيد هادا", "صافي سد", "سد التطبيق", "خرج من التطبيق", "سير للرييسيه",
+        "رجع للرييسيه", "حل الرييسيه")
+    private val herePhrases = listOf("دخل هنا", "دخل لهنا", "حل هادا", "افتح هادا", "برك هنا",
+        "دخل لهاد البلاصه", "حل هنا", "برك على هادا", "دوس هنا", "كليكي هنا", "اختار هادا", "ختار هادا")
+    private val stopPhrases = listOf("حبس", "وقف", "سكت", "صافي", "باراكا", "سالي", "حبس دابا", "وقف هنا")
 
     private val apps = mapOf(
         "انستغرام" to "instagram", "انستقرام" to "instagram", "انستا" to "instagram", "انستكرام" to "instagram",
         "ديسكورد" to "discord", "واتساب" to "whatsapp", "الواتساب" to "whatsapp", "واتس" to "whatsapp",
         "يوتيوب" to "youtube", "اليوتيوب" to "youtube", "فيسبوك" to "facebook", "الفيسبوك" to "facebook",
         "تيك توك" to "tiktok", "تيكتوك" to "tiktok", "تيليغرام" to "telegram", "تلغرام" to "telegram",
-        "سناب" to "snapchat", "سناب شات" to "snapchat", "كروم" to "chrome", "الكاميرا" to "camera")
+        "سناب" to "snapchat", "سناب شات" to "snapchat", "كروم" to "chrome", "الكاميرا" to "camera",
+        "الكاميره" to "camera", "التصاور" to "photos", "الصور" to "photos", "الموسيقى" to "music",
+        "الاغاني" to "music", "الخرايط" to "maps", "الخريطه" to "maps", "الاعدادات" to "settings",
+        "الضبط" to "settings", "الساعه" to "clock", "المنبه" to "clock", "الحاسبه" to "calculator")
 
     private val ordinals = mapOf("الاول" to 1, "الثاني" to 2, "التاني" to 2, "الثالث" to 3, "التالت" to 3,
         "الرابع" to 4, "الخامس" to 5, "السادس" to 6, "السابع" to 7, "الثامن" to 8, "التاسع" to 9, "العاشر" to 10)
+
+    private val numberWords = mapOf("وحده" to 1, "جوج" to 2, "تلاته" to 3, "ربعه" to 4, "خمسه" to 5,
+        "سته" to 6, "سبعه" to 7, "تمنيه" to 8, "تسعود" to 9, "عشره" to 10, "حداش" to 11, "طناش" to 12,
+        "تلطاش" to 13, "ربعطاش" to 14, "خمسطاش" to 15, "سطاش" to 16, "سبعطاش" to 17, "تمنطاش" to 18,
+        "تسعطاش" to 19, "عشرين" to 20, "تلاتين" to 30, "ربعين" to 40, "خمسين" to 50, "ستين" to 60)
+
+    private fun numbers(w: List<String>): List<Int> = w.flatMap { word ->
+        numberWords[word]?.let { listOf(it) }
+            ?: Regex("[0-9]+").findAll(word).mapNotNull { it.value.toIntOrNull() }.toList()
+    }
 
     fun run(s: ControlService, words: List<String>, quiet: Boolean = false): Boolean {
         val w = words.map { norm(it) }
@@ -60,6 +83,30 @@ object Commands {
             if (!message(s, words, w)) Toast.makeText(s,
                 "قول: صيفط ل [سمية مسجلة] [الميساج]", Toast.LENGTH_LONG).show()
             return true
+        }
+
+        if (all in stopPhrases) { stopScroll(); return true }
+        if (all in backPhrases) return global(AccessibilityService.GLOBAL_ACTION_BACK)
+        if (all in homePhrases) return global(AccessibilityService.GLOBAL_ACTION_HOME)
+        if (all in herePhrases) return s.tap(0.5f, 0.5f)
+
+        if (all.contains("كبر الشاشه") || all.contains("كبر الفيديو") || all == "الشاشه كامله") {
+            val done = listOf("ملء الشاشة", "Fullscreen", "Plein écran", "تكبير").any { s.click(it, true) }
+            if (!done) s.tap(0.93f, 0.30f)
+            return true
+        }
+        if (all.contains("صغر الشاشه") || all.contains("صغر الفيديو")) {
+            val done = listOf("الخروج من ملء الشاشة", "Exit fullscreen", "تصغير").any { s.click(it, true) }
+            if (!done) global(AccessibilityService.GLOBAL_ACTION_BACK)
+            return true
+        }
+        if (all.contains("دقيقه") && (first in enter || first == "دير" || first == "حط")) {
+            val m = numbers(w).firstOrNull()
+            if (m != null) {
+                if (!s.seek(m)) Toast.makeText(s,
+                    "ما لقيتش شريط الفيديو، برك على الفيديو هو الأول", Toast.LENGTH_LONG).show()
+                return true
+            }
         }
 
         if (all.contains("شنو كاين") || all.contains("شنو بان") || all == "قرا الشاشه") {
@@ -77,24 +124,24 @@ object Commands {
         }
 
         val ok: Boolean = when {
-            all == "رجع" || all == "ارجع" -> global(AccessibilityService.GLOBAL_ACTION_BACK)
+            all == "رجع" || all == "ارجع" || all == "ولي" -> global(AccessibilityService.GLOBAL_ACTION_BACK)
             all.contains("الرييسيه") || all.contains("الرئيسيه") || all in exit -> global(AccessibilityService.GLOBAL_ACTION_HOME)
             all.contains("صور الشاشه") || all.contains("سكرين") -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
-            all.contains("سد الشاشه") || all.contains("سد التيليفون") || all.contains("قفل الشاشه") ->
-                global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+            all.contains("سد الشاشه") || all.contains("سد التيليفون") || all.contains("قفل الشاشه") ||
+                all.contains("قفل التيليفون") -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             all.contains("الاشعارات") -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
 
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in up } -> autoScroll(s, false)
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in down } -> autoScroll(s, true)
-            all in down -> s.scroll(true)
-            all in up -> s.scroll(false)
+            all in down || all == "زيد لتحت" || all == "كمل لتحت" || all == "دفع لتحت" || all == "دور لتحت" -> s.scroll(true)
+            all in up || all == "زيد لفوق" || all == "دور لفوق" -> s.scroll(false)
 
             first in callVerbs -> call(s, w.drop(1))
             first == "فيق" || first == "فيقني" || first == "منبه" || first == "صحيني" -> alarm(s, w)
             first == "مؤقت" || first == "موقت" || first == "عداد" -> timer(s, w)
-            first == "سحب" && all.contains("يمين") -> s.swipe(true)
-            first == "سحب" && all.contains("يسار") -> s.swipe(false)
-            all == "لصق" || all == "لصقو" || all == "حطو" -> s.paste()
+            (first == "سحب" || first == "دور") && all.contains("يمين") -> s.swipe(true)
+            (first == "سحب" || first == "دور") && all.contains("يسار") -> s.swipe(false)
+            all == "لصق" || all == "لصقو" || all == "حطو" || all == "لصق هنا" -> s.paste()
 
             all.contains("فيديو") || all.contains("ريلز") || all.contains("ريل") -> reels(s)
             all == "دخل ميساج" || all == "حل ميساج" || all == "دخل الميساجات" || all == "حل الميساجات" -> messages(s)
@@ -107,11 +154,11 @@ object Commands {
             first in pressVerbs && w.size == 2 && w[1] == "الفوق" -> s.tap(0.5f, 0.2f)
             first in pressVerbs && w.size == 2 && w[1] == "التحت" -> s.tap(0.5f, 0.8f)
 
-            all.contains("الصوت") -> volume(s, !(first.startsWith("نقص") || first.startsWith("هبط") || first.startsWith("صغر")))
+            all.contains("الصوت") -> volume(s, !(first.startsWith("نقص") || first.startsWith("هبط") || first.startsWith("صغر") || first.startsWith("سكت")))
             all.contains("الضو") || all.contains("الفلاش") -> torch(s, !(first.startsWith("طف") || first.startsWith("سد") || first.startsWith("حبس")))
             all in sendVerbs -> listOf("ارسال", "send", "envoyer", "إرسال").any { s.click(it, true) }
             first in writeVerbs ->
-                s.type(words.drop(if (w.getOrNull(1) in listOf("ليه", "ليها", "لو", "له", "لها")) 2 else 1).joinToString(" "))
+                s.type(words.drop(if (w.getOrNull(1) in listOf("ليه", "ليها", "لو", "له", "لها", "هنا")) 2 else 1).joinToString(" "))
             first in pressVerbs ->
                 press(s, words.drop(if (w.getOrNull(1) in listOf("علي", "على")) 2 else 1).joinToString(" "))
             first in searchVerbs && all.contains("علي ") -> searchIn(s, all)
@@ -211,7 +258,7 @@ object Commands {
 
     private fun typeWhenReady(s: ControlService, text: String, tries: Int) {
         handler.postDelayed({
-            if (s.type(text)) Toast.makeText(s, "تأكد من الميساج، وقول «صيفط»", Toast.LENGTH_LONG).show()
+            if (s.type(text)) Toast.makeText(s, "تأكد من الميساج، وقول «حسيسة صيفط»", Toast.LENGTH_LONG).show()
             else if (tries > 1) typeWhenReady(s, text, tries - 1)
             else Toast.makeText(s, "ما لقيتش فين نكتب", Toast.LENGTH_LONG).show()
         }, 1500)
@@ -220,14 +267,6 @@ object Commands {
     private fun say(c: Context, text: String) {
         val v = VoiceService.instance
         if (v != null) v.say(text) else Toast.makeText(c, text, Toast.LENGTH_LONG).show()
-    }
-
-    private val numberWords = mapOf("وحده" to 1, "جوج" to 2, "تلاته" to 3, "ربعه" to 4, "خمسه" to 5,
-        "سته" to 6, "سبعه" to 7, "تمنيه" to 8, "تسعود" to 9, "عشره" to 10)
-
-    private fun numbers(w: List<String>): List<Int> = w.flatMap { word ->
-        numberWords[word]?.let { listOf(it) }
-            ?: Regex("[0-9]+").findAll(word).mapNotNull { it.value.toIntOrNull() }.toList()
     }
 
     private fun alarm(c: Context, w: List<String>): Boolean {
@@ -282,7 +321,7 @@ object Commands {
 
     private fun go(s: ControlService, words: List<String>): Boolean {
         var target = words
-        while (target.size > 1 && target[0] in listOf("عند", "ل", "لعند", "محادثه", "المحادثه", "ديال", "مع")) target = target.drop(1)
+        while (target.size > 1 && target[0] in listOf("عند", "ل", "لعند", "محادثه", "المحادثه", "ديال", "مع", "لينا", "ليا")) target = target.drop(1)
         val name = target.joinToString(" ")
         if (name.isEmpty()) return false
         ordinals[name]?.let { return s.clickNth(it) }
