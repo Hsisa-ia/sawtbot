@@ -56,7 +56,7 @@ class ControlService : AccessibilityService() {
 
     private fun label(n: AccessibilityNodeInfo) = Commands.norm("${n.text ?: ""} ${n.contentDescription ?: ""}".trim())
 
-    // كلمات الشاشة لـ Gemini، بلا كلمات السر
+    // كلمات الشاشة للمخ، بلا كلمات السر
     fun screen(): String = nodes().filter { it.isVisibleToUser && !it.isPassword }
         .map { "${it.text ?: ""} ${it.contentDescription ?: ""}".trim().replace("\n", " ").take(60) }
         .filter { it.isNotEmpty() }.distinct().take(80).joinToString("\n")
@@ -143,6 +143,22 @@ class ControlService : AccessibilityService() {
         val low = m.heightPixels * 0.75f
         val high = m.heightPixels * 0.25f
         return if (down) gesture(x, low, x, high, 350) else gesture(x, high, x, low, 350)
+    }
+
+    // "سير لدقيقة ربعطاش": يحرك شريط الفيديو
+    fun seek(minutes: Int): Boolean {
+        val bar = nodes().firstOrNull {
+            it.isVisibleToUser && it.rangeInfo != null && it.rangeInfo.max > 0
+        } ?: return false
+        val max = bar.rangeInfo.max
+        val target = when {
+            max > 100000 -> minutes * 60000f
+            max > 1000 -> minutes * 60f
+            else -> return false
+        }
+        val args = Bundle()
+        args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target.coerceAtMost(max))
+        return bar.performAction(AccessibilityNodeInfo.ACTION_SET_PROGRESS, args)
     }
 
     fun tap(x: Float, y: Float): Boolean {
