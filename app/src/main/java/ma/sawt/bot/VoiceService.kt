@@ -117,7 +117,9 @@ class VoiceService : Service(), RecognitionListener {
         val all = words.joinToString(" ") { Commands.norm(it) }
         when {
             all == "اكد" -> Agent.confirm(this, control)
-            all in listOf("رجع", "هبط", "طلع", "صيفط", "لصق") || Agent.key(this).isEmpty() -> Commands.run(control, words)
+            all.contains("ومن بعد") || all.contains(" ثم ") -> Agent.ask(this, control, words.joinToString(" "))
+            Commands.run(control, words, true) -> Unit
+            Agent.key(this).isEmpty() -> toast("ما عرفتش هاد الأمر")
             else -> Agent.ask(this, control, words.joinToString(" "))
         }
     }
