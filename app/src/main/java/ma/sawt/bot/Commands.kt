@@ -28,16 +28,14 @@ object Commands {
     private var scrolling = false
     fun stopScroll() { scrolling = false }
 
-    // كل فعل عندو 5 كلمات
     private val enter = listOf("دخل", "ادخل", "حل", "افتح", "شغل", "سير", "مشي", "امشي", "روح")
-    private val exit = listOf("خرج", "سد", "حيد", "سير بحالك", "سكر")
+    private val exit = listOf("خرج", "سد", "حيد", "سكر")
     private val down = listOf("هبط", "نزل", "كمل", "زيد", "دفع")
     private val up = listOf("طلع", "صعد", "رجع لفوق", "زيد لفوق", "دور لفوق")
     private val pressVerbs = listOf("برك", "ضغط", "اضغط", "دوس", "كليكي", "ورك")
     private val searchVerbs = listOf("قلب", "بحث", "حوس", "دور", "فتش")
     private val sendVerbs = listOf("صيفط", "سيفط", "ارسل", "بعث", "دوز")
     private val writeVerbs = listOf("كتب", "اكتب", "وكتب", "كتبليه", "وكتبليه")
-    private val watchVerbs = listOf("تفرج", "شغل فيديو", "حل فيديو", "بدا", "لعب")
     private val callVerbs = listOf("عيط", "اتصل", "صوني", "دق", "كلم")
 
     private val apps = mapOf(
@@ -64,7 +62,11 @@ object Commands {
             return true
         }
 
-        if ((all.startsWith("قرا") || all.contains("شنو وصلني")) && all.contains("الاشعارات") || all == "شنو وصلني") {
+        if (all.contains("شنو كاين") || all.contains("شنو بان") || all == "قرا الشاشه") {
+            say(s, s.readScreen())
+            return true
+        }
+        if ((all.startsWith("قرا") && all.contains("الاشعارات")) || all == "شنو وصلني") {
             val n = Notifications.instance
             say(s, n?.summary() ?: "شعل صلاحية الإشعارات من البوت")
             return true
@@ -82,7 +84,6 @@ object Commands {
                 global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             all.contains("الاشعارات") -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
 
-            // بقى طلع / بقى هبط: يبقى يسحب بوحدو حتى تقول حبس
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in up } -> autoScroll(s, false)
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in down } -> autoScroll(s, true)
             all in down -> s.scroll(true)
@@ -95,7 +96,6 @@ object Commands {
             first == "سحب" && all.contains("يسار") -> s.swipe(false)
             all == "لصق" || all == "لصقو" || all == "حطو" -> s.paste()
 
-            // داخل أنستغرام وتيك توك وديسكورد
             all.contains("فيديو") || all.contains("ريلز") || all.contains("ريل") -> reels(s)
             all == "دخل ميساج" || all == "حل ميساج" || all == "دخل الميساجات" || all == "حل الميساجات" -> messages(s)
             all.contains("ستريم") || all.contains("مشاركه الشاشه") -> stream(s)
@@ -148,7 +148,6 @@ object Commands {
         return s.click(name)
     }
 
-    // قلب على [شي حاجة] في يوتيوب / أنستغرام / تيك توك
     private fun searchIn(s: ControlService, all: String): Boolean {
         var q = all.substringAfter("علي ").trim()
         val where = when {
@@ -165,7 +164,6 @@ object Commands {
         if (where == "google")
             return open(s, Intent(Intent.ACTION_VIEW,
                 Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
-        // أنستغرام وتيك توك: نفتحو التطبيق، نبركو على البحث، نكتبو
         if (!go(s, listOf(if (where == "instagram") "انستغرام" else "تيكتوك"))) return false
         handler.postDelayed({
             val found = listOf("بحث", "Search", "Rechercher").any { s.click(it, true) }
@@ -177,7 +175,7 @@ object Commands {
 
     private fun press(s: ControlService, target: String): Boolean {
         val n = norm(target)
-        ordinals[n]?.let { return s.tap(0.5f, 0.18f + it * 0.09f) }
+        ordinals[n]?.let { return s.clickNth(it) }
         val shown = s.getSharedPreferences("links", Context.MODE_PRIVATE).all.entries
             .firstOrNull { norm(it.key) == n }?.value?.toString()
         return s.click(if (shown != null && !shown.contains("://")) shown else target)
@@ -287,7 +285,7 @@ object Commands {
         while (target.size > 1 && target[0] in listOf("عند", "ل", "لعند", "محادثه", "المحادثه", "ديال", "مع")) target = target.drop(1)
         val name = target.joinToString(" ")
         if (name.isEmpty()) return false
-        ordinals[name]?.let { return s.tap(0.5f, 0.18f + it * 0.09f) }
+        ordinals[name]?.let { return s.clickNth(it) }
         val saved = s.getSharedPreferences("links", Context.MODE_PRIVATE).all
             .entries.firstOrNull { norm(it.key) == name || "ل" + norm(it.key) == name }
         if (saved != null) return open(s, Intent(Intent.ACTION_VIEW, Uri.parse(saved.value.toString())))
