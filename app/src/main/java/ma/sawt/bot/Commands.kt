@@ -31,7 +31,7 @@ object Commands {
         "تيك توك" to "tiktok", "تيكتوك" to "tiktok", "تيليغرام" to "telegram", "تلغرام" to "telegram",
         "سناب" to "snapchat", "سناب شات" to "snapchat", "كروم" to "chrome", "الكاميرا" to "camera")
 
-    fun run(s: ControlService, words: List<String>): Boolean {
+    fun run(s: ControlService, words: List<String>, quiet: Boolean = false): Boolean {
         val w = words.map { norm(it) }
         val all = w.joinToString(" ")
         val first = w[0]
@@ -88,7 +88,7 @@ object Commands {
             first in listOf("دخل", "حل", "افتح", "سير", "مشي", "امشي", "ادخل") -> go(s, w.drop(1))
             else -> false
         }
-        if (!ok) Toast.makeText(s, "ما قدرتش: $all", Toast.LENGTH_SHORT).show()
+        if (!ok && !quiet) Toast.makeText(s, "ما قدرتش: $all", Toast.LENGTH_SHORT).show()
         return ok
     }
 
@@ -217,7 +217,8 @@ object Commands {
             .entries.firstOrNull { norm(it.key) == name || "ل" + norm(it.key) == name }
         if (saved != null) return open(s, Intent(Intent.ACTION_VIEW, Uri.parse(saved.value.toString())))
 
-        val wanted = apps[name] ?: apps[name.removePrefix("ل")] ?: name
+        val bare = name.removePrefix("ال")
+        val wanted = apps[name] ?: apps[bare] ?: apps[name.removePrefix("ل")] ?: bare
         val pm = s.packageManager
         val launchers = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val app = launchers.firstOrNull { norm(it.loadLabel(pm).toString()) == wanted }
