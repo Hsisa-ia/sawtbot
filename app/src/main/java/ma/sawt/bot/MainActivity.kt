@@ -24,30 +24,36 @@ class MainActivity : Activity() {
         }
         button("2. شعل التحكم (Accessibility)") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("اختياري: صلاحية قراءة الإشعارات") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        button("3. شغل البوت") {
+        button("3. شغل حسيسة") {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != 0) toast("عطي صلاحية الميكرو هي الأولى")
             else startForegroundService(Intent(this, VoiceService::class.java))
         }
-        button("وقف البوت") { stopService(Intent(this, VoiceService::class.java)) }
+        button("وقف حسيسة") { stopService(Intent(this, VoiceService::class.java)) }
 
-        text("الزر العائم: ضغطة = هضر مرة وحدة. ضغطة طويلة = يبقى يسمع، وقول «بوت» قبل الأمر.")
-        text("الأوامر: دخل أنستغرام / سير عند محمد / صيفط ل محمد سلام خويا (ومن بعد قول صيفط) / برك على ... / كتب ... / صيفط / رجع / الرئيسية / هبط / طلع / الإشعارات / قلب فيوتيوب على ... / طلع الصوت / نقص الصوت / شعل الضو / طفي الضو / صور الشاشة / سد الشاشة / سكت / عيط ل محمد / فيقني مع 7 / مؤقت 5 دقايق / قرا الإشعارات / شحال فالساعة / سحب لليمين / برك فالوسط / لصق")
+        text("حسيسة كتبقى تسمع بوحدها. قول «حسيسة» قبل أي حاجة: حسيسة دخل واتساب، حسيسة شنو هي عاصمة اليابان، حسيسة سكت.")
+        text("الأوامر: دخل أنستغرام / سد هاد التطبيق / رجع لور / دخل هنا / برك على ... / كتب ... / صيفط / هبط / طلع / بقى هبط / كبر الشاشة / سير لدقيقة ربعطاش / قلب على ... في يوتيوب / طلع الصوت / نقص الصوت / شعل الضو / طفي الضو / صور الشاشة / سد الشاشة / عيط ل محمد / فيقني مع 7 / مؤقت 5 دقايق / قرا الإشعارات / شحال فالساعة / سحب لليمين / لصق")
 
-        text("الذكاء الاصطناعي: لصق ساروت Gemini (من Google AI Studio). بلا ساروت كيخدمو غير الأوامر العادية.")
+        text("المخ: حط الساروت ديال Groq والساروت ديال Gemini بجوج. اللي جاوب الأول هو اللي ينفذ، والثاني يتحبس.")
         val ai = getSharedPreferences("ai", MODE_PRIVATE)
-        val key = EditText(this).apply {
-            hint = "API key"
+        fun secret(hint: String) = EditText(this).apply {
+            this.hint = hint
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        val model = EditText(this).apply { hint = "الموديل"; setText(ai.getString("model", "gemini-3.8-flash")) }
-        box.addView(key); box.addView(model)
-        button("سجل الساروت") {
+        val groq = secret("ساروت Groq (كيبدا بـ gsk_)")
+        val gemini = secret("ساروت Gemini")
+        val model = EditText(this).apply { hint = "الموديل ديال Gemini"; setText(ai.getString("model", "gemini-3.8-flash")) }
+        box.addView(groq); box.addView(gemini); box.addView(model)
+        button("سجل السوارث") {
             val edit = ai.edit().putString("model", model.text.toString().trim())
-            val k = key.text.toString().trim()
-            if (k.isNotEmpty()) edit.putString("key", k)
-            edit.apply(); key.setText(""); toast("تسجل")
+            val g = groq.text.toString().trim()
+            val m = gemini.text.toString().trim()
+            if (g.isNotEmpty()) edit.putString("groq", g)
+            if (m.isNotEmpty()) edit.putString("key", m)
+            edit.apply(); groq.setText(""); gemini.setText(""); toast("تسجلو")
         }
-        button("مسح الساروت") { ai.edit().remove("key").apply(); toast("تمسح") }
+        button("مسح السوارث") { ai.edit().remove("groq").remove("key").apply(); toast("تمسحو") }
+        text("Groq: " + if (ai.getString("groq", "").isNullOrEmpty()) "ما كاينش" else "كاين")
+        text("Gemini: " + if (ai.getString("key", "").isNullOrEmpty()) "ما كاينش" else "كاين")
 
         text("المحادثات: كتب السمية ورابط المحادثة (مثلا https://ig.me/m/username أو https://wa.me/212600000000). وإلا السمية فواتساب بالفرنسية: السمية: ايمن، وفبلاصة الرابط: Ayman")
         val name = EditText(this).apply { hint = "السمية: محمد" }
