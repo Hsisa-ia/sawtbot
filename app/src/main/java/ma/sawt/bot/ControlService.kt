@@ -158,7 +158,9 @@ class ControlService : AccessibilityService() {
         }
         val args = Bundle()
         args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target.coerceAtMost(max))
-        return bar.performAction(AccessibilityNodeInfo.ACTION_SET_PROGRESS, args)
+        return bar.performAction(
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, args
+        )
     }
 
     fun tap(x: Float, y: Float): Boolean {
