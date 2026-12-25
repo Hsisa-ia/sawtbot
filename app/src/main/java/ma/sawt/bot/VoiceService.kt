@@ -18,6 +18,7 @@ class VoiceService : Service(), RecognitionListener {
     private val handler = Handler(Looper.getMainLooper())
     private var continuous = false
     private val restart = Runnable { listen() }
+    private var chain = 0
 
     private var tts: TextToSpeech? = null
     private var voiceReady = false
@@ -39,7 +40,7 @@ class VoiceService : Service(), RecognitionListener {
         }
     }
 
-    // the microphone is off while the bot talks, so it never obeys its own voice
+    // الميكرو كيسكت ملي البوت كيهضر، باش ما يسمعش راسو
     fun say(text: String) {
         if (!voiceReady) { toast(text); return }
         speaking = true
@@ -108,19 +109,52 @@ class VoiceService : Service(), RecognitionListener {
             words = words.drop(i + 1)
         }
         if (words.isEmpty()) return
-        if (Commands.norm(words[0]) == "سكت") { continuous = false; stopListening(); toast("سكت"); return }
-        if (Commands.norm(words[0]) == "حبس") { Agent.stop(); say("حبست"); return }
+        val first = Commands.norm(words[0])
+        if (first == "سكت" || first == "وقف" || first == "صافي") {
+            continuous = false; chain++; stopListening(); toast("سكت"); return
+        }
+        if (first == "حبس" || first == "باراكا") {
+            chain++; Agent.stop(); Commands.stopScroll(); say("حبست"); return
+        }
         val control = ControlService.instance
         if (control == null) { toast("شعل التحكم (Accessibility)"); return }
         toast(words.joinToString(" "))
         control.guard = false
         val all = words.joinToString(" ") { Commands.norm(it) }
-        when {
-            all == "اكد" -> Agent.confirm(this, control)
-            all.contains("ومن بعد") || all.contains(" ثم ") -> Agent.ask(this, control, words.joinToString(" "))
-            Commands.run(control, words, true) -> Unit
-            Agent.key(this).isEmpty() -> toast("ما عرفتش هاد الأمر")
-            else -> Agent.ask(this, control, words.joinToString(" "))
+        if (all == "اكد" || all == "اه" || all == "ايه") { Agent.confirm(this, control); return }
+        chain++
+        runSteps(control, splitSteps(words), 0, chain)
+    }
+
+    // "دخل ديسكورد ومن بعد دخل أول فويس" -> جوج خطوات، بلا Gemini
+    private fun splitSteps(words: List<String>): List<List<String>> {
+        val steps = mutableListOf<List<String>>()
+        var cur = mutableListOf<String>()
+        var i = 0
+        while (i < words.size) {
+            val w = Commands.norm(words[i])
+            val next = if (i + 1 < words.size) Commands.norm(words[i + 1]) else ""
+            if ((w == "ومن" && next == "بعد") || (w == "من" && next == "بعد")) {
+                steps.add(cur); cur = mutableListOf(); i += 2
+            } else if (w == "ثم" || w == "عاد") {
+                steps.add(cur); cur = mutableListOf(); i += 1
+            } else { cur.add(words[i]); i += 1 }
+        }
+        steps.add(cur)
+        return steps.filter { it.isNotEmpty() }
+    }
+
+    private fun runSteps(control: ControlService, steps: List<List<String>>, at: Int, id: Int) {
+        if (id != chain || at >= steps.size) return
+        val step = steps[at]
+        if (Commands.run(control, step, true)) {
+            if (at + 1 < steps.size)
+                handler.postDelayed({ runSteps(control, steps, at + 1, id) }, 1800)
+        } else if (Agent.key(this).isEmpty()) {
+            toast("ما عرفتش: " + step.joinToString(" "))
+        } else {
+            // غير الخطوة اللي ما فهمهاش هي اللي تمشي لـ Gemini
+            Agent.ask(this, control, step.joinToString(" "))
         }
     }
 
@@ -132,7 +166,7 @@ class VoiceService : Service(), RecognitionListener {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
-    override fun onDestroy() { continuous = false; Agent.stop(); stopListening(); tts?.shutdown(); instance = null; super.onDestroy() }
+    override fun onDestroy() { continuous = false; chain++; Agent.stop(); stopListening(); tts?.shutdown(); instance = null; super.onDestroy() }
     override fun onReadyForSpeech(params: Bundle?) {}
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
