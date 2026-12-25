@@ -1,0 +1,28 @@
+name: icon
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  icon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - run: |
+          python3 - << 'PY'
+          from PIL import Image
+          import glob, os
+          f = sorted(glob.glob("*.jpg") + glob.glob("*.jpeg") + glob.glob("*.png"))[0]
+          img = Image.open(f).convert("RGB")
+          for name, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              d = f"app/src/main/res/mipmap-{name}"
+              os.makedirs(d, exist_ok=True)
+              img.resize((size,size)).save(f"{d}/ic_launcher.png")
+          os.remove(f)
+          PY
+      - run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -m icon
+          git push
