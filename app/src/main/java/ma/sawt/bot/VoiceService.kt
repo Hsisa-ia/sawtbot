@@ -15,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import java.util.Locale
 
@@ -30,6 +31,10 @@ class VoiceService : Service(), RecognitionListener {
 
     private val wakeWords = listOf("حسيسه", "حسيسا", "حسيس", "اسيسه", "حسيه", "بوت")
     private val restart = Runnable { listen() }
+    private val resume = Runnable {
+        speaking = false
+        if (continuous) handler.postDelayed(restart, 400)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,6 +44,15 @@ class VoiceService : Service(), RecognitionListener {
             if (status == TextToSpeech.SUCCESS) {
                 val result = tts?.setLanguage(Locale("ar")) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 voiceReady = result >= TextToSpeech.LANG_AVAILABLE
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { finished() }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) { finished() }
+                    private fun finished() {
+                        handler.post { handler.removeCallbacks(resume); resume.run() }
+                    }
+                })
             }
         }
     }
@@ -59,10 +73,11 @@ class VoiceService : Service(), RecognitionListener {
         continuous = true
         toast("حسيسة كتسمع")
         handler.postDelayed(restart, 800)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     fun listenOnce() {
+        handler.removeCallbacks(resume)
         tts?.stop()
         speaking = false
         continuous = true
@@ -79,11 +94,9 @@ class VoiceService : Service(), RecognitionListener {
         if (!voiceReady) { toast(text); return }
         speaking = true
         stopListening()
+        handler.removeCallbacks(resume)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bot")
-        handler.postDelayed({
-            speaking = false
-            if (continuous) handler.postDelayed(restart, 400)
-        }, 2500)
+        handler.postDelayed(resume, 30000) // احتياط إلا ما علمناش الصوت
     }
 
     private fun stopListening() {
@@ -127,6 +140,10 @@ class VoiceService : Service(), RecognitionListener {
 
         val first = Commands.norm(command).split(" ").firstOrNull() ?: ""
         if (first in listOf("سكت", "وقف", "صافي", "حبس")) {
+            Agent.stop()
+            handler.removeCallbacksAndMessages(null)
+            tts?.stop()
+            speaking = false
             continuous = false
             stopListening()
             toast("سكت، برك على الميك باش نعاود نسمع")
@@ -139,6 +156,13 @@ class VoiceService : Service(), RecognitionListener {
             return
         }
         toast(command)
+        val whole = Commands.norm(command)
+        if (first == "اكد") { Agent.confirm(this, control); return }
+        if (whole.contains("اشعارات") || whole.contains("وصلني")) {
+            say(Notifications.instance?.summary() ?: "شعل قراية الإشعارات هو الأول")
+            return
+        }
+        if (whole == "قرا الشاشه" || whole == "قري الشاشه") { say(control.readScreen()); return }
         runSteps(control, Commands.splitSteps(command), 0)
     }
 
