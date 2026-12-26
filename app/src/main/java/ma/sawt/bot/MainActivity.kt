@@ -32,8 +32,11 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
         root.addView(button("2. عطي صلاحية الميكرو والجهات") {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,
-                Manifest.permission.READ_CONTACTS), 1)
+            val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.READ_CONTACTS)
+            if (android.os.Build.VERSION.SDK_INT >= 33)
+                wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+            requestPermissions(wanted.toTypedArray(), 1)
         })
         root.addView(button("3. شعل قراية الإشعارات") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -52,6 +55,8 @@ class MainActivity : Activity() {
 
         root.addView(title("مفتاح Gemini (للمخ)"))
         val keyField = field("لصق المفتاح هنا", prefs.getString("key", "") ?: "")
+        keyField.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         root.addView(keyField)
         root.addView(button("سجل المفتاح") {
             prefs.edit().putString("key", keyField.text.toString().trim()).apply()
