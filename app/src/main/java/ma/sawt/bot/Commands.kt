@@ -198,7 +198,24 @@ object Commands {
     private fun clickAny(s: ControlService, labels: List<String>): Boolean =
         labels.any { s.click(it, true) } || labels.any { s.click(it) }
 
-    private fun go(s: ControlService, name: String) {
+    // كيحل التطبيق ديريكت، بلا ما يقلب على الأيقونة
+    private fun launch(s: ControlService, labels: List<String>): Boolean {
+        val pm = s.packageManager
+        val all = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        for (label in labels) {
+            val app = all.firstOrNull { norm(it.loadLabel(pm).toString()) == norm(label) } ?: continue
+            val intent = pm.getLaunchIntentForPackage(app.activityInfo.packageName) ?: continue
+            s.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        }
+        return false
+    }
+
+    private fun go(s: ControlService, spoken: String) {
+        var name = spoken.replace("واتس اب", "واتساب").replace("وات ساب", "واتساب")
+        if (name.startsWith("ال") && apps.containsKey(name.removePrefix("ال")))
+            name = name.removePrefix("ال")
         // السميات اللي سجلتي في التطبيق
         val wanted = name.removePrefix("عند ")
         val saved = s.getSharedPreferences("links", Context.MODE_PRIVATE).all
@@ -211,7 +228,7 @@ object Commands {
         }
         val key = apps.keys.filter { name == it || name.startsWith("$it ") }.maxByOrNull { it.length }
         val labels = if (key != null) apps[key]!! else listOf(name)
-        if (labels.any { s.click(it) }) return
+        if (launch(s, labels) || labels.any { s.click(it) }) return
         // إلا ما بانش في الشاشة، نمشيو للرئيسية ونقلبو
         s.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
