@@ -35,8 +35,7 @@ object Agent {
             try {
                 for (step in 1..12) {
                     if (!running) return@Thread
-                    val screen = s.screen()
-                    val reply = askGemini(c, goal, screen, note)
+                    val reply = askGemini(c, goal, s.screen(), note)
                     val json = JSONObject(reply.substring(reply.indexOf('{'), reply.lastIndexOf('}') + 1))
                     val action = json.optString("action")
                     val target = json.optString("target")
@@ -51,11 +50,11 @@ object Agent {
                         when (action) {
                             "click" -> s.click(target)
                             "number" -> s.clickNth(json.optInt("n", 0))
+                            "screen_number" -> s.clickScreenNth(json.optInt("n", 0))
                             "type" -> s.type(text)
                             "scroll_down" -> s.scroll(true)
                             "scroll_up" -> s.scroll(false)
-                            "swipe_left" -> s.swipe(false)
-                            "swipe_right" -> s.swipe(true)
+                            "next_video" -> s.nextVideo()
                             "back" -> s.performGlobalAction(1)
                             "home" -> s.performGlobalAction(2)
                             "tap" -> s.tap(json.optDouble("x", 0.5).toFloat(), json.optDouble("y", 0.5).toFloat())
@@ -91,9 +90,9 @@ object Agent {
             جاوب غير بـ JSON واحد، بلا حتى كلمة أخرى:
             {"action":"click","target":"السمية كيفما باينة في الشاشة"}
             {"action":"number","n":2}
+            {"action":"screen_number","n":2}
             {"action":"type","text":"النص اللي غادي يتكتب"}
-            {"action":"scroll_down"} {"action":"scroll_up"}
-            {"action":"swipe_left"} {"action":"swipe_right"}
+            {"action":"scroll_down"} {"action":"scroll_up"} {"action":"next_video"}
             {"action":"back"} {"action":"home"}
             {"action":"tap","x":0.5,"y":0.5}
             {"action":"done","text":"شنو درتي بالدارجة"}
@@ -101,13 +100,13 @@ object Agent {
 
             القواعد:
             - خطوة وحدة في كل جواب، ومن بعد غادي نوريك الشاشة الجديدة
-            - المحادثات واللائحات مرقمين من الفوق لتحت: 1، 2، 3... وملي كتهبط الأرقام كيكملو، ما كيبداوش من الأول. إلا بغيتي تدخل عند شي واحد في لائحة، استعمل number
-            - إلا الهدف فيه رقم، بحال "دخل عند 2"، استعمل number بنفس الرقم
-            - السميات يقدر يكونو باللاتينية، ونتا كتقلب عليهم بالعربية: "شاور" هي Chaour، "ماروان" هي Marwan
-            - إلا كتبتي ميساج، ما تصيفطوش بوحدك. كتبو وخلي مول التيليفون يقول "صيفط"، وسالي بـ done
+            - المحادثات مرقمين من الفوق لتحت والأرقام كيكملو وخا هبطتي: استعمل number
+            - يوتيوب والأنمي والمانغا ونتائج البحث: غير اللي باينين دابا كيتحسبو، استعمل screen_number
+            - الحلقات والفصول مكتوبين بالأرقام، برك على الرقم نفسه بـ click
+            - السميات يقدر يكونو باللاتينية، ونتا كتقلب عليهم بالعربية: "شاور" هي Chaour
+            - إلا كتبتي ميساج، ما تصيفطوش بوحدك، سالي بـ done وخلي مول التيليفون يقول "صيفط"
             - ما تبركش على حذف، دفع، شراء، اتصال، ولا نشر، إلا إلا كان الهدف كيقولها بصريح العبارة
-            - إلا وصلتي للهدف، جاوب بـ done
-            - إلا ما فهمتيش ولا خاصك معلومة، جاوب بـ ask
+            - إلا وصلتي للهدف جاوب بـ done، وإلا خاصك معلومة جاوب بـ ask
         """.trimIndent()
 
         val body = JSONObject()
@@ -133,8 +132,7 @@ object Agent {
         var result: T? = null
         val latch = java.util.concurrent.CountDownLatch(1)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            result = block()
-            latch.countDown()
+            result = block(); latch.countDown()
         }
         latch.await()
         @Suppress("UNCHECKED_CAST")
