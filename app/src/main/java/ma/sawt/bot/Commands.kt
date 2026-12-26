@@ -69,19 +69,19 @@ object Commands {
 
     private val callVerbs = listOf("عيط", "اتصل", "صوني", "عيطي", "اتصلي")
 
+    // كنخليو الكلمات كيفما تقالو، وما كنقسموش النص ديال الميساج ولا البحث
     fun splitSteps(text: String): List<String> {
         val starters = listOf("سير", "دخل", "صيفط", "عيط", "صوني", "قلب", "كتب", "هبط", "طلع", "خرج", "رجع")
-        val words = norm(text).split(" ").filter { it.isNotEmpty() }
+        val freeText = listOf("كتب", "صيفط", "قلب")
         val steps = mutableListOf<MutableList<String>>()
-        for (w in words) {
-            if (w in starters && steps.isNotEmpty() && steps.last().size > 1) {
-                steps.add(mutableListOf(w))
-            } else {
-                if (steps.isEmpty()) steps.add(mutableListOf())
-                steps.last().add(w)
-            }
+        for (word in text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+            val current = steps.lastOrNull()
+            val locked = current != null && norm(current.first()) in freeText
+            if (current == null || (!locked && norm(word) in starters && current.size > 1))
+                steps.add(mutableListOf(word))
+            else current.add(word)
         }
-        return steps.map { it.joinToString(" ") }.filter { it.isNotEmpty() }
+        return steps.map { it.joinToString(" ") }
     }
 
     fun run(s: ControlService, text: String): Boolean {
@@ -89,10 +89,22 @@ object Commands {
         val w = t.split(" ").filter { it.isNotEmpty() }
         if (w.isEmpty()) return true
         val first = w[0]
+        var raw = text.trim().split(Regex("\\s+")).drop(1)
+        if (raw.isNotEmpty() && norm(raw[0]) in listOf("ليه", "ليها", "عليه")) raw = raw.drop(1)
+        val message = raw.joinToString(" ")
         val rest = w.drop(1).joinToString(" ")
         val pkg = s.pkg().lowercase()
 
         when {
+            // الميساج والكتابة هوما الأولين، باش الكلام اللي وسطهم ما يتنفذش
+            first == "كتب" -> s.type(message)
+            first == "صيفط" -> {
+                if (message.isEmpty()) clickAny(s, listOf("إرسال", "Send", "Envoyer"))
+                else if (s.type(message))
+                    VoiceService.instance?.say("كتبتها. إلا كانت مزيانة قول حسيسة صيفط")
+            }
+            first == "قلب" -> search(s, message.removePrefix("على ").removePrefix("علي "))
+
             // الخروج والرجوع، في كل تطبيق
             t.startsWith("خرج") -> {
                 s.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -129,7 +141,8 @@ object Commands {
             (first in callVerbs || t.contains("ابل") || t.contains("مكالمه")) &&
                 (t.contains("كاميرا") || t.contains("كام")) -> videoCall(s)
             (first in callVerbs || t.contains("ابل") || t.contains("مكالمه")) &&
-                w.none { it.length > 2 && it !in listOf("عليه", "ليها", "ليه", "عادي", "عاديه") } ->
+                w.none { it.length > 2 && it !in callVerbs &&
+                    it !in listOf("عليه", "ليها", "ليه", "عادي", "عاديه", "ابل", "مكالمه", "صوتيه") } ->
                 voiceCall(s)
             first in callVerbs -> call(s, w.drop(1))
 
@@ -155,7 +168,7 @@ object Commands {
             t.contains("فويس") -> clickAny(s, listOf("Voice", "صوتي", "الانضمام إلى الصوت", "Join Voice"))
 
             // من المحتال
-            t.contains("روم") -> room(s, t.contains("اوفلاين") || t.contains("بدون"))
+            ("روم" in w || "الروم" in w) -> room(s, t.contains("اوفلاين") || t.contains("بدون"))
 
             // CapCut
             t.contains("مشروع جديد") -> clickAny(s, listOf("مشروع جديد", "New project"))
@@ -173,20 +186,6 @@ object Commands {
                 else s.clickNth(number(w)!!)
             }
 
-            // البحث والكتابة
-            first == "قلب" -> search(s, rest.removePrefix("علي ").removePrefix("على "))
-            first == "كتب" -> s.type(rest)
-            first == "صيفط" -> {
-                val msg = rest.removePrefix("ليه ").removePrefix("ليها ").removePrefix("عليه ")
-                if (msg.isNotEmpty()) {
-                    s.type(msg)
-                    handler.postDelayed({
-                        clickAny(s, listOf("إرسال", "Send", "Envoyer", "صيفط"))
-                    }, 700)
-                }
-            }
-            t == "صيفط" -> clickAny(s, listOf("إرسال", "Send", "Envoyer"))
-
             // فتح تطبيق
             first == "سير" || first == "دخل" || first == "حل" -> go(s, rest)
             apps.containsKey(t) -> go(s, t)
@@ -200,7 +199,17 @@ object Commands {
         labels.any { s.click(it, true) } || labels.any { s.click(it) }
 
     private fun go(s: ControlService, name: String) {
-        val key = apps.keys.firstOrNull { name == it || name.startsWith("$it ") }
+        // السميات اللي سجلتي في التطبيق
+        val wanted = name.removePrefix("عند ")
+        val saved = s.getSharedPreferences("links", Context.MODE_PRIVATE).all
+            .entries.firstOrNull { norm(it.key) == wanted }?.value as? String
+        if (saved != null) {
+            if (saved.startsWith("http")) s.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(saved)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else s.click(saved)
+            return
+        }
+        val key = apps.keys.filter { name == it || name.startsWith("$it ") }.maxByOrNull { it.length }
         val labels = if (key != null) apps[key]!! else listOf(name)
         if (labels.any { s.click(it) }) return
         // إلا ما بانش في الشاشة، نمشيو للرئيسية ونقلبو
@@ -261,11 +270,17 @@ object Commands {
             clickAny(s, if (offline) listOf("بدون إنترنت", "Offline", "أوفلاين")
             else listOf("عبر الإنترنت", "Online", "أونلاين"))
             handler.postDelayed({
-                val names = listOf("محمد", "سارة", "حسيسة", "حسام", "طه")
-                s.type(names[0])
-                handler.postDelayed({ clickAny(s, listOf("إضافة", "Add", "+")) }, 600)
+                addName(s, listOf("محمد", "سارة", "حسيسة", "حسام", "طه"), 0)
             }, 900)
         }, 900)
+    }
+
+    private fun addName(s: ControlService, names: List<String>, at: Int) {
+        if (at >= names.size || !s.type(names[at])) return
+        handler.postDelayed({
+            if (clickAny(s, listOf("إضافة", "Add", "+")))
+                handler.postDelayed({ addName(s, names, at + 1) }, 700)
+        }, 600)
     }
 
     private fun call(s: ControlService, words: List<String>) {
@@ -281,25 +296,31 @@ object Commands {
 
     private fun findContact(s: Context, name: String): String? {
         val wanted = Names.key(name)
-        return try {
-            val cursor = s.contentResolver.query(
+        val exact = linkedMapOf<String, String>()
+        val close = linkedMapOf<String, String>()
+        try {
+            s.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                     ContactsContract.CommonDataKinds.Phone.NUMBER),
                 null, null, null
-            )
-            var found: String? = null
-            cursor?.use {
+            )?.use {
                 while (it.moveToNext()) {
                     val shown = it.getString(0) ?: continue
-                    if (Names.key(shown) == wanted ||
-                        Names.key(shown.trim().substringBefore(' ')) == wanted) {
-                        found = it.getString(1)
-                        break
-                    }
+                    val number = it.getString(1) ?: continue
+                    if (norm(shown) == norm(name)) exact[shown] = number
+                    else if (wanted.isNotEmpty() && (Names.key(shown) == wanted ||
+                            Names.key(shown.trim().substringBefore(' ')) == wanted))
+                        close[shown] = number
                 }
             }
-            found
-        } catch (e: Exception) { null }
+        } catch (e: Exception) { return null }
+        val found = if (exact.isNotEmpty()) exact else close
+        if (found.size > 1) {
+            VoiceService.instance?.say("كاين كثر من واحد: " + found.keys.take(5).joinToString("، ") +
+                ". عاود قول السمية كاملة")
+            return null
+        }
+        return found.values.firstOrNull()
     }
 }
