@@ -59,7 +59,11 @@ object Commands {
         "الضبط" to "settings", "الساعه" to "clock", "المنبه" to "clock", "الحاسبه" to "calculator")
 
     private val ordinals = mapOf("الاول" to 1, "الثاني" to 2, "التاني" to 2, "الثالث" to 3, "التالت" to 3,
-        "الرابع" to 4, "الخامس" to 5, "السادس" to 6, "السابع" to 7, "الثامن" to 8, "التاسع" to 9, "العاشر" to 10)
+        "الرابع" to 4, "الخامس" to 5, "السادس" to 6, "السابع" to 7, "الثامن" to 8, "التاسع" to 9, "العاشر" to 10,
+        "1" to 1, "2" to 2, "3" to 3, "4" to 4, "5" to 5, "6" to 6, "7" to 7, "8" to 8, "9" to 9, "10" to 10,
+        "11" to 11, "12" to 12, "13" to 13, "14" to 14, "15" to 15, "16" to 16, "17" to 17, "18" to 18, "19" to 19, "20" to 20,
+        "واحد" to 1, "وحده" to 1, "جوج" to 2, "تلاته" to 3, "ثلاثه" to 3, "ربعه" to 4, "اربعه" to 4,
+        "خمسه" to 5, "سته" to 6, "سبعه" to 7, "تمنيه" to 8, "ثمانيه" to 8, "تسعود" to 9, "تسعه" to 9, "عشره" to 10)
 
     private val numberWords = mapOf("وحده" to 1, "جوج" to 2, "تلاته" to 3, "ربعه" to 4, "خمسه" to 5,
         "سته" to 6, "سبعه" to 7, "تمنيه" to 8, "تسعود" to 9, "عشره" to 10, "حداش" to 11, "طناش" to 12,
@@ -76,6 +80,20 @@ object Commands {
         val all = w.joinToString(" ")
         val first = w[0]
         fun global(a: Int) = s.performGlobalAction(a)
+
+        if (all == "عاود الحساب" || all == "بدا الحساب" || all == "عاود من الاول" || all == "حسب من الاول") {
+            s.resetNumbers(); s.registerRows()
+            Toast.makeText(s, "بديت الحساب من الأول", Toast.LENGTH_SHORT).show()
+            return true
+        }
+
+        // "صيفط ليه فين هاد الغبرة": يكتب ويتسنى تقول "صيفط"
+        if (first in sendVerbs && w.getOrNull(1) in listOf("ليه", "ليها", "لو", "له", "لها") && w.size > 2) {
+            val text = words.drop(2).joinToString(" ")
+            if (s.type(text)) Toast.makeText(s, "تأكد من الميساج، وقول «حسيسة صيفط»", Toast.LENGTH_LONG).show()
+            else Toast.makeText(s, "ما لقيتش فين نكتب", Toast.LENGTH_LONG).show()
+            return true
+        }
 
         val toSomeone = first in sendVerbs && w.size > 1
         val openAndSay = first in enter && w.indices.any { sayLength(w, it) > 0 }
@@ -133,8 +151,8 @@ object Commands {
 
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in up } -> autoScroll(s, false)
             (first == "بقي" || first == "بقا" || first == "خليك") && w.any { it in down } -> autoScroll(s, true)
-            all in down || all == "زيد لتحت" || all == "كمل لتحت" || all == "دفع لتحت" || all == "دور لتحت" -> s.scroll(true)
-            all in up || all == "زيد لفوق" || all == "دور لفوق" -> s.scroll(false)
+            all in down || all == "هبط شويه" || all == "زيد لتحت" || all == "كمل لتحت" || all == "دفع لتحت" || all == "دور لتحت" -> s.scroll(true)
+            all in up || all == "طلع شويه" || all == "زيد لفوق" || all == "دور لفوق" -> s.scroll(false)
 
             first in callVerbs -> call(s, w.drop(1))
             first == "فيق" || first == "فيقني" || first == "منبه" || first == "صحيني" -> alarm(s, w)
@@ -146,6 +164,7 @@ object Commands {
             all.contains("فيديو") || all.contains("ريلز") || all.contains("ريل") -> reels(s)
             all == "دخل ميساج" || all == "حل ميساج" || all == "دخل الميساجات" || all == "حل الميساجات" -> messages(s)
             all.contains("ستريم") || all.contains("مشاركه الشاشه") -> stream(s)
+            all.contains("سيرفر") || all.contains("السيرفر") -> server(s, w)
             all.contains("فويس") -> voice(s, w)
 
             first in pressVerbs && w.size == 2 && w[1] == "فاليمين" -> s.tap(0.85f, 0.5f)
@@ -186,8 +205,26 @@ object Commands {
     private fun messages(s: ControlService): Boolean =
         listOf("الرسائل", "Messages", "Direct", "الميساجات").any { s.click(it, true) } || s.tap(0.92f, 0.07f)
 
-    private fun stream(s: ControlService): Boolean =
-        listOf("مشاركة الشاشة", "Share screen", "Stream", "Go Live", "بدء البث").any { s.click(it, true) }
+    private fun stream(s: ControlService): Boolean {
+        val ok = listOf("مشاركة الشاشة", "Share screen", "Stream", "Go Live", "بدء البث", "Share Your Screen")
+            .any { s.click(it, true) }
+        if (ok) handler.postDelayed({
+            listOf("Start now", "ابدأ الآن", "Start streaming", "Go live", "بدء")
+                .any { s.click(it, true) }
+        }, 1500)
+        return ok
+    }
+
+    private fun server(s: ControlService, w: List<String>): Boolean {
+        val i = w.indexOfFirst { it == "سيرفر" || it == "السيرفر" || it == "لسيرفر" || it == "للسيرفر" }
+        val name = if (i >= 0) w.drop(i + 1).joinToString(" ") else ""
+        if (name.isEmpty()) {
+            Toast.makeText(s, "قول سمية السيرفر", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        if (!s.click(name)) Toast.makeText(s, "ما لقيتش سيرفر: $name", Toast.LENGTH_LONG).show()
+        return true
+    }
 
     private fun voice(s: ControlService, w: List<String>): Boolean {
         val name = w.dropWhile { it in enter || it == "فويس" || it == "ل" || it == "عند" }.joinToString(" ")
