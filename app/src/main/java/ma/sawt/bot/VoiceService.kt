@@ -28,6 +28,7 @@ class VoiceService : Service(), RecognitionListener {
     private var speaking = false
     private var tts: TextToSpeech? = null
     private var voiceReady = false
+    private var direct = false // ملي كتبرك على 🎤 ما كتحتاجش "حسيسة"
 
     private val wakeWords = listOf("حسيسه", "حسيسا", "حسيس", "اسيسه", "حسيه", "بوت")
     private val restart = Runnable { listen() }
@@ -81,6 +82,8 @@ class VoiceService : Service(), RecognitionListener {
         tts?.stop()
         speaking = false
         continuous = true
+        direct = true
+        toast("هضر دابا")
         listen()
     }
 
@@ -134,7 +137,12 @@ class VoiceService : Service(), RecognitionListener {
     private fun handle(heard: String) {
         val words = heard.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val i = words.indexOfFirst { Commands.norm(it) in wakeWords }
-        if (i < 0) return
+        val pressed = direct
+        direct = false
+        if (i < 0 && !pressed) {
+            toast("سمعت: $heard (قول حسيسة الأول)")
+            return
+        }
         val command = words.drop(i + 1).joinToString(" ")
         if (command.isEmpty()) { say("آه، شنو بغيتي؟"); return }
 
@@ -179,6 +187,10 @@ class VoiceService : Service(), RecognitionListener {
     }
 
     override fun onError(error: Int) {
+        if (direct) {
+            direct = false
+            toast("ما سمعتش مزيان (خطأ $error)")
+        }
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
             continuous = false
             toast("ما عنديش صلاحية الميكرو")
