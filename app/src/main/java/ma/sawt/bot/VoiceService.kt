@@ -95,6 +95,8 @@ class VoiceService : Service(), RecognitionListener {
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-MA")
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         recognizer = r
     }
@@ -128,6 +130,11 @@ class VoiceService : Service(), RecognitionListener {
         runSteps(control, splitSteps(words), 0, chain)
     }
 
+    // الأفعال اللي إلا سمعهم في الوسط، كيبدا بيهم خطوة جديدة
+    private val stepVerbs = setOf("دخل", "ادخل", "حل", "افتح", "شغل", "سير", "مشي", "امشي", "روح",
+        "صيفط", "سيفط", "ارسل", "بعث", "كتب", "اكتب", "برك", "ضغط", "دوس", "اختار", "ختار",
+        "هبط", "نزل", "طلع", "رجع", "سد", "خرج", "قلب", "عيط", "اتصل", "لصق", "سحب", "دير")
+
     private fun splitSteps(words: List<String>): List<List<String>> {
         val steps = mutableListOf<List<String>>()
         var cur = mutableListOf<String>()
@@ -135,11 +142,25 @@ class VoiceService : Service(), RecognitionListener {
         while (i < words.size) {
             val w = Commands.norm(words[i])
             val next = if (i + 1 < words.size) Commands.norm(words[i + 1]) else ""
-            if ((w == "ومن" && next == "بعد") || (w == "من" && next == "بعد")) {
-                steps.add(cur); cur = mutableListOf(); i += 2
-            } else if (w == "ثم" || w == "عاد") {
-                steps.add(cur); cur = mutableListOf(); i += 1
-            } else { cur.add(words[i]); i += 1 }
+            val bare = if (w.length > 2 && w.startsWith("و")) w.drop(1) else ""
+            when {
+                (w == "ومن" && next == "بعد") || (w == "من" && next == "بعد") -> {
+                    steps.add(cur); cur = mutableListOf(); i += 2
+                }
+                w == "ثم" || w == "عاد" -> {
+                    steps.add(cur); cur = mutableListOf(); i += 1
+                }
+                // "ودخل" "وسير" "وصيفط": خطوة جديدة
+                cur.isNotEmpty() && bare in stepVerbs -> {
+                    steps.add(cur); cur = mutableListOf(bare); i += 1
+                }
+                // فعل جديد في الوسط بلا "و": "دخل واتساب سير عند 2"
+                cur.size >= 2 && w in stepVerbs &&
+                    Commands.norm(cur.last()) !in listOf("عند", "ل", "لعند", "علي", "على", "في", "لدقيقه") -> {
+                    steps.add(cur); cur = mutableListOf(words[i]); i += 1
+                }
+                else -> { cur.add(words[i]); i += 1 }
+            }
         }
         steps.add(cur)
         return steps.filter { it.isNotEmpty() }
@@ -150,7 +171,7 @@ class VoiceService : Service(), RecognitionListener {
         val step = steps[at]
         if (Commands.run(control, step, true)) {
             if (at + 1 < steps.size)
-                handler.postDelayed({ runSteps(control, steps, at + 1, id) }, 1800)
+                handler.postDelayed({ runSteps(control, steps, at + 1, id) }, 2200)
         } else if (Agent.key(this).isEmpty()) {
             toast("ما عرفتش: " + step.joinToString(" "))
         } else {
