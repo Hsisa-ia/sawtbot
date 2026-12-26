@@ -82,18 +82,61 @@ class ControlService : AccessibilityService() {
         return pressNode(found)
     }
 
-    // "دخل عند الثالث": يبرك على ثالث حاجة في اللائحة، مرتبين من الفوق لتحت
-    fun clickNth(n: Int): Boolean {
+    // الأرقام كيبقاو: اللي شافو مرة كيبقى عندو نفس الرقم وخا هبطنا
+    private val seenRows = mutableListOf<String>()
+    private var lastPkg: String? = null
+    fun resetNumbers() { seenRows.clear() }
+
+    private fun rowLabel(n: AccessibilityNodeInfo): String {
+        val parts = mutableListOf<String>()
+        fun walk(x: AccessibilityNodeInfo?) {
+            if (x == null) return
+            x.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+            x.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+            for (i in 0 until x.childCount) walk(x.getChild(i))
+        }
+        walk(n)
+        return Commands.norm(parts.distinct().joinToString(" "))
+    }
+
+    private fun visibleRows(): List<AccessibilityNodeInfo> {
         val m = resources.displayMetrics
-        val rows = nodes().filter { node ->
+        val minH = (64 * m.density).toInt()
+        return nodes().filter { node ->
             if (!node.isVisibleToUser || !node.isClickable) return@filter false
             val r = Rect(); node.getBoundsInScreen(r)
-            r.width() > m.widthPixels / 2 && r.height() in 60..m.heightPixels / 4 &&
-                r.top > m.heightPixels * 0.08
+            r.width() > m.widthPixels / 2 && r.height() in minH..m.heightPixels / 4 &&
+                r.top > m.heightPixels * 0.12
         }.sortedBy { val r = Rect(); it.getBoundsInScreen(r); r.top }
             .distinctBy { val r = Rect(); it.getBoundsInScreen(r); r.top / 40 }
-        val target = rows.getOrNull(n - 1) ?: return false
-        return pressNode(target)
+    }
+
+    // كيحسب اللي باينين دابا، والجداد كيكملو الأرقام
+    fun registerRows(): Pair<List<AccessibilityNodeInfo>, List<String>> {
+        val pkg = rootInActiveWindow?.packageName?.toString()
+        if (pkg != null && pkg != lastPkg) { seenRows.clear(); lastPkg = pkg }
+        val rows = visibleRows()
+        val labels = rows.map { rowLabel(it) }
+        labels.forEach { if (it.isNotEmpty() && it !in seenRows) seenRows.add(it) }
+        return rows to labels
+    }
+
+    // "دخل عند 2": الرقم كيبقى هو هو وخا هبطنا لتحت
+    fun clickNth(n: Int): Boolean {
+        val (rows, labels) = registerRows()
+        val wanted = seenRows.getOrNull(n - 1)
+        if (wanted == null) {
+            android.widget.Toast.makeText(this,
+                "مازال ما شفتش رقم $n، هبط شوية وعاود", android.widget.Toast.LENGTH_LONG).show()
+            return true
+        }
+        val i = labels.indexOf(wanted)
+        if (i < 0) {
+            android.widget.Toast.makeText(this,
+                "رقم $n ما باينش دابا، طلع ولا هبط حتى يبان", android.widget.Toast.LENGTH_LONG).show()
+            return true
+        }
+        return pressNode(rows[i])
     }
 
     private fun pressNode(found: AccessibilityNodeInfo): Boolean {
@@ -138,11 +181,18 @@ class ControlService : AccessibilityService() {
     fun paste(): Boolean = field()?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: false
 
     fun scroll(down: Boolean): Boolean {
+        registerRows()
         val m = resources.displayMetrics
         val x = m.widthPixels / 2f
         val low = m.heightPixels * 0.75f
         val high = m.heightPixels * 0.25f
-        return if (down) gesture(x, low, x, high, 350) else gesture(x, high, x, low, 350)
+        val ok = if (down) gesture(x, low, x, high, 350) else gesture(x, high, x, low, 350)
+        if (ok) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            registerRows()
+            android.widget.Toast.makeText(this,
+                "وصلت حتى لرقم ${seenRows.size}", android.widget.Toast.LENGTH_SHORT).show()
+        }, 800)
+        return ok
     }
 
     // "سير لدقيقة ربعطاش": يحرك شريط الفيديو
