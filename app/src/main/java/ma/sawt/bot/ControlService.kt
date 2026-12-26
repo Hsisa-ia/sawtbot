@@ -43,6 +43,8 @@ class ControlService : AccessibilityService() {
         bubble = b
     }
 
+    fun pkg(): String = rootInActiveWindow?.packageName?.toString() ?: ""
+
     private fun nodes(): List<AccessibilityNodeInfo> {
         val out = mutableListOf<AccessibilityNodeInfo>()
         fun walk(n: AccessibilityNodeInfo?) {
@@ -56,12 +58,10 @@ class ControlService : AccessibilityService() {
 
     private fun label(n: AccessibilityNodeInfo) = Commands.norm("${n.text ?: ""} ${n.contentDescription ?: ""}".trim())
 
-    // كلمات الشاشة للمخ، بلا كلمات السر
     fun screen(): String = nodes().filter { it.isVisibleToUser && !it.isPassword }
         .map { "${it.text ?: ""} ${it.contentDescription ?: ""}".trim().replace("\n", " ").take(60) }
         .filter { it.isNotEmpty() }.distinct().take(80).joinToString("\n")
 
-    // "شنو كاين في الشاشة؟" يقرا غير الأزرار والسميات اللي يقدرو يتبرك عليهم
     fun readScreen(): String {
         val items = nodes().filter { it.isVisibleToUser && !it.isPassword && it.isClickable }
             .map { "${it.text ?: ""} ${it.contentDescription ?: ""}".trim().replace("\n", " ") }
@@ -82,7 +82,7 @@ class ControlService : AccessibilityService() {
         return pressNode(found)
     }
 
-    // الأرقام كيبقاو: اللي شافو مرة كيبقى عندو نفس الرقم وخا هبطنا
+    // الحساب اللي كيكمل وخا هبطتي
     private val seenRows = mutableListOf<String>()
     private var lastPkg: String? = null
     fun resetNumbers() { seenRows.clear() }
@@ -99,29 +99,53 @@ class ControlService : AccessibilityService() {
         return Commands.norm(parts.distinct().joinToString(" "))
     }
 
+    private fun bounds(n: AccessibilityNodeInfo): Rect {
+        val r = Rect(); n.getBoundsInScreen(r); return r
+    }
+
     private fun visibleRows(): List<AccessibilityNodeInfo> {
         val m = resources.displayMetrics
         val minH = (64 * m.density).toInt()
         return nodes().filter { node ->
             if (!node.isVisibleToUser || !node.isClickable) return@filter false
-            val r = Rect(); node.getBoundsInScreen(r)
+            val r = bounds(node)
             r.width() > m.widthPixels / 2 && r.height() in minH..m.heightPixels / 4 &&
                 r.top > m.heightPixels * 0.12
-        }.sortedBy { val r = Rect(); it.getBoundsInScreen(r); r.top }
-            .distinctBy { val r = Rect(); it.getBoundsInScreen(r); r.top / 40 }
+        }.sortedBy { bounds(it).top }
+            .distinctBy { bounds(it).top / 40 }
     }
 
-    // كيحسب اللي باينين دابا، والجداد كيكملو الأرقام
+    // اللي باينين في الشاشة دابا، صفوف ولا مربعات بحال الأنمي
+    private fun screenItems(): List<AccessibilityNodeInfo> {
+        val m = resources.displayMetrics
+        val minH = (48 * m.density).toInt()
+        val items = nodes().filter { node ->
+            if (!node.isVisibleToUser || !node.isClickable) return@filter false
+            val r = bounds(node)
+            r.width() > m.widthPixels / 5 && r.height() in minH..(m.heightPixels * 0.45).toInt() &&
+                r.top > m.heightPixels * 0.08 && r.bottom < m.heightPixels * 0.97 &&
+                rowLabel(node).isNotEmpty()
+        }
+        // نحيدو اللي داخل في واحد آخر، باش ما يتحسبش جوج مرات
+        val outer = items.filter { a ->
+            items.none { b -> b !== a && bounds(b).contains(bounds(a)) && bounds(b) != bounds(a) }
+        }
+        return outer.sortedWith(compareBy(
+            { bounds(it).top / (60 * m.density).toInt().coerceAtLeast(1) },
+            { bounds(it).left }
+        )).distinctBy { rowLabel(it) + bounds(it).top / 40 }
+    }
+
     fun registerRows(): Pair<List<AccessibilityNodeInfo>, List<String>> {
-        val pkg = rootInActiveWindow?.packageName?.toString()
-        if (pkg != null && pkg != lastPkg) { seenRows.clear(); lastPkg = pkg }
+        val p = pkg()
+        if (p.isNotEmpty() && p != lastPkg) { seenRows.clear(); lastPkg = p }
         val rows = visibleRows()
         val labels = rows.map { rowLabel(it) }
         labels.forEach { if (it.isNotEmpty() && it !in seenRows) seenRows.add(it) }
         return rows to labels
     }
 
-    // "دخل عند 2": الرقم كيبقى هو هو وخا هبطنا لتحت
+    // "دخل عند 2" في المحادثات: الرقم كيبقى هو هو
     fun clickNth(n: Int): Boolean {
         val (rows, labels) = registerRows()
         val wanted = seenRows.getOrNull(n - 1)
@@ -139,6 +163,20 @@ class ControlService : AccessibilityService() {
         return pressNode(rows[i])
     }
 
+    // "دخل 2" في يوتيوب والأنمي والمانغا: غير اللي باينين دابا
+    fun clickScreenNth(n: Int): Boolean {
+        val items = screenItems()
+        val target = items.getOrNull(n - 1)
+        if (target == null) {
+            android.widget.Toast.makeText(this,
+                "باينين غير ${items.size} في الشاشة", android.widget.Toast.LENGTH_LONG).show()
+            return true
+        }
+        return pressNode(target)
+    }
+
+    fun screenCount(): Int = screenItems().size
+
     private fun pressNode(found: AccessibilityNodeInfo): Boolean {
         if (guard) {
             val names = label(found) + " " + (found.parent?.let { label(it) } ?: "")
@@ -149,8 +187,7 @@ class ControlService : AccessibilityService() {
             if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
             n = n.parent
         }
-        val r = Rect()
-        found.getBoundsInScreen(r)
+        val r = bounds(found)
         return gesture(r.exactCenterX(), r.exactCenterY(), r.exactCenterX(), r.exactCenterY(), 80)
     }
 
@@ -189,13 +226,17 @@ class ControlService : AccessibilityService() {
         val ok = if (down) gesture(x, low, x, high, 350) else gesture(x, high, x, low, 350)
         if (ok) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             registerRows()
-            android.widget.Toast.makeText(this,
-                "وصلت حتى لرقم ${seenRows.size}", android.widget.Toast.LENGTH_SHORT).show()
         }, 800)
         return ok
     }
 
-    // "سير لدقيقة ربعطاش": يحرك شريط الفيديو
+    // "طلع" في تيك توك والريلز: فيديو آخر
+    fun nextVideo(): Boolean {
+        val m = resources.displayMetrics
+        return gesture(m.widthPixels / 2f, m.heightPixels * 0.75f,
+            m.widthPixels / 2f, m.heightPixels * 0.25f, 250)
+    }
+
     fun seek(minutes: Int): Boolean {
         val bar = nodes().firstOrNull {
             it.isVisibleToUser && it.rangeInfo != null && it.rangeInfo.max > 0
