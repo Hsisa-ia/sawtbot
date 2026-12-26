@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.*
@@ -44,7 +43,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "عطي صلاحية الميكرو هو الأول", Toast.LENGTH_LONG).show()
             } else {
                 startForegroundService(Intent(this, VoiceService::class.java))
-                Toast.makeText(this, "قول: حسيسة دخل واتساب", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "قول: حسيسة سير واتساب دخل عند 2", Toast.LENGTH_LONG).show()
             }
         })
         root.addView(button("⏹️ حبس") {
@@ -74,7 +73,6 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "عمر السمية والرابط", Toast.LENGTH_SHORT).show()
             } else {
                 links.edit().putString(name, link).apply()
-                nameField.setText(""); linkField.setText("")
                 Toast.makeText(this, "تزادت: $name", Toast.LENGTH_SHORT).show()
                 recreate()
             }
@@ -91,15 +89,6 @@ class MainActivity : Activity() {
                 root.addView(TextView(this).apply { text = link.toString() })
             }
         }
-
-        root.addView(button("نزل العربية باش يسمعك بلا إنترنت") {
-            try {
-                startActivity(Intent("android.speech.action.VOICE_SEARCH_HANDS_FREE"))
-            } catch (e: Exception) {
-                startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://support.google.com/gboard/answer/9077897")))
-            }
-        })
 
         setContentView(ScrollView(this).apply { addView(root) })
     }
