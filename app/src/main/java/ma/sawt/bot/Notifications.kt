@@ -1,7 +1,6 @@
 package ma.sawt.bot
 
 import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
 
 class Notifications : NotificationListenerService() {
     companion object { var instance: Notifications? = null }
@@ -23,7 +22,6 @@ class Notifications : NotificationListenerService() {
                 }
             }
             ?.distinct()?.take(8) ?: emptyList()
-        return if (items.isEmpty()) "ما وصلك والو"
-        else "وصلك: " + items.joinToString("، ")
+        return if (items.isEmpty()) "ما وصلك والو" else "وصلك: " + items.joinToString("، ")
     }
 }
