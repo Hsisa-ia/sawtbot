@@ -37,8 +37,8 @@ class VoiceService : Service(), RecognitionListener {
         super.onCreate()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                voiceReady = tts?.setLanguage(Locale("ar")) ?: TextToSpeech.LANG_NOT_SUPPORTED >=
-                    TextToSpeech.LANG_AVAILABLE
+                val result = tts?.setLanguage(Locale("ar")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                voiceReady = result >= TextToSpeech.LANG_AVAILABLE
             }
         }
     }
