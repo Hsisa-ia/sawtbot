@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -18,6 +19,7 @@ class ControlService : AccessibilityService() {
     private var bubble: Button? = null
     var guard = false
     var blocked: String? = null
+    var allowed: String? = null
     private val risky = listOf("send", "envoyer", "ارسال", "صيفط", "commit", "merge", "delete", "remove",
         "supprimer", "حذف", "مسح", "pay", "payer", "buy", "دفع", "شراء", "confirm", "تاكيد", "publish",
         "publier", "post", "نشر", "share", "مشاركه", "call", "appel", "اتصال", "install", "تثبيت", "allow",
@@ -39,7 +41,31 @@ class ControlService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
         params.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        getSystemService(WindowManager::class.java).addView(b, params)
+        val wm = getSystemService(WindowManager::class.java)
+        var startX = 0; var startY = 0; var touchX = 0f; var touchY = 0f; var moved = false
+        b.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x; startY = params.y
+                    touchX = e.rawX; touchY = e.rawY; moved = false
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - touchX; val dy = e.rawY - touchY
+                    if (moved || Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                        moved = true
+                        b.cancelLongPress()
+                        params.x = startX - dx.toInt() // gravity END
+                        params.y = startY + dy.toInt()
+                        wm.updateViewLayout(b, params)
+                    }
+                    moved
+                }
+                MotionEvent.ACTION_UP -> { if (moved) b.isPressed = false; moved }
+                else -> false
+            }
+        }
+        wm.addView(b, params)
         bubble = b
     }
 
@@ -72,8 +98,13 @@ class ControlService : AccessibilityService() {
 
     fun click(target: String, exact: Boolean = false): Boolean {
         val t = Commands.norm(target)
-        if (t.isEmpty()) return false
         val visible = nodes().filter { it.isVisibleToUser }
+        if (t.isEmpty()) { // رموز بحال +
+            val symbol = visible.firstOrNull {
+                it.text?.toString() == target || it.contentDescription?.toString() == target
+            } ?: return false
+            return pressNode(symbol)
+        }
         val found = visible.firstOrNull { label(it) == t }
             ?: visible.firstOrNull { label(it).startsWith("$t ") || label(it).contains(" $t") }
             ?: (if (exact) null else visible.firstOrNull { label(it).contains(t) })
@@ -97,6 +128,23 @@ class ControlService : AccessibilityService() {
         }
         walk(n)
         return Commands.norm(parts.distinct().joinToString(" "))
+    }
+
+    // السمية ديال الصف (أول نص فيه)، ما كتبدلش ملي يجي ميساج جديد
+    private fun rowKey(n: AccessibilityNodeInfo): String {
+        fun first(x: AccessibilityNodeInfo?): String? {
+            if (x == null) return null
+            x.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            for (i in 0 until x.childCount) first(x.getChild(i))?.let { return it }
+            return null
+        }
+        return first(n)?.let { Commands.norm(it) } ?: rowLabel(n)
+    }
+
+    private fun shortLabels(n: AccessibilityNodeInfo?): List<String> {
+        if (n == null) return emptyList()
+        val own = listOf(label(n)).filter { it.length in 1..25 }
+        return own + (0 until n.childCount).flatMap { shortLabels(n.getChild(it)) }
     }
 
     private fun bounds(n: AccessibilityNodeInfo): Rect {
@@ -140,7 +188,7 @@ class ControlService : AccessibilityService() {
         val p = pkg()
         if (p.isNotEmpty() && p != lastPkg) { seenRows.clear(); lastPkg = p }
         val rows = visibleRows()
-        val labels = rows.map { rowLabel(it) }
+        val labels = rows.map { rowKey(it) }
         labels.forEach { if (it.isNotEmpty() && it !in seenRows) seenRows.add(it) }
         return rows to labels
     }
@@ -152,13 +200,13 @@ class ControlService : AccessibilityService() {
         if (wanted == null) {
             android.widget.Toast.makeText(this,
                 "مازال ما شفتش رقم $n، هبط شوية وعاود", android.widget.Toast.LENGTH_LONG).show()
-            return true
+            return false
         }
         val i = labels.indexOf(wanted)
         if (i < 0) {
             android.widget.Toast.makeText(this,
                 "رقم $n ما باينش دابا، طلع ولا هبط حتى يبان", android.widget.Toast.LENGTH_LONG).show()
-            return true
+            return false
         }
         return pressNode(rows[i])
     }
@@ -170,7 +218,7 @@ class ControlService : AccessibilityService() {
         if (target == null) {
             android.widget.Toast.makeText(this,
                 "باينين غير ${items.size} في الشاشة", android.widget.Toast.LENGTH_LONG).show()
-            return true
+            return false
         }
         return pressNode(target)
     }
@@ -179,8 +227,12 @@ class ControlService : AccessibilityService() {
 
     private fun pressNode(found: AccessibilityNodeInfo): Boolean {
         if (guard) {
-            val names = label(found) + " " + (found.parent?.let { label(it) } ?: "")
-            if (risky.any { names.contains(it) }) { blocked = label(found); return false }
+            val names = listOf(label(found), found.parent?.let { label(it) } ?: "") + shortLabels(found)
+            val hit = names.firstOrNull { name -> risky.any { name.contains(it) } }
+            if (hit != null) {
+                if (hit != allowed) { blocked = hit; return false }
+                allowed = null // التأكيد كيصلح مرة وحدة
+            }
         }
         var n: AccessibilityNodeInfo? = found
         while (n != null) {
