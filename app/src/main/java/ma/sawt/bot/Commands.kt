@@ -6,7 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
-import android.view.accessibility.AccessibilityService
+import android.accessibilityservice.AccessibilityService
 import android.widget.Toast
 
 object Commands {
