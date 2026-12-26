@@ -8,34 +8,40 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object Agent {
-    private var running = false
+    @Volatile private var running = false
+    @Volatile private var generation = 0
     private var pending: String? = null
+    private var pendingLabel: String? = null
 
     fun key(c: Context): String =
         c.getSharedPreferences("bot", Context.MODE_PRIVATE).getString("key", "") ?: ""
 
-    fun stop() { running = false; pending = null }
+    fun stop() { generation++; running = false; pending = null; ControlService.instance?.guard = false }
 
     fun confirm(c: Context, s: ControlService) {
         val goal = pending
+        if (goal == null) { toast(c, "ما كاين ما نأكد"); return }
+        if (running) { toast(c, "مازال خدام على اللي قبل"); return }
         pending = null
-        if (goal == null) { s.guard = false; return }
-        s.guard = false
-        ask(c, s, goal, true)
+        ask(c, s, goal, pendingLabel)
     }
 
-    fun ask(c: Context, s: ControlService, goal: String, confirmed: Boolean = false) {
+    fun ask(c: Context, s: ControlService, goal: String, allowed: String? = null) {
         if (running) { toast(c, "مازال خدام على اللي قبل"); return }
         running = true
-        s.guard = !confirmed
+        pending = null
+        val mine = ++generation
+        s.guard = true
+        s.allowed = allowed
         s.blocked = null
         Thread {
             var last = ""
             var note = ""
             try {
                 for (step in 1..12) {
-                    if (!running) return@Thread
+                    if (generation != mine) return@Thread
                     val reply = askGemini(c, goal, s.screen(), note)
+                    if (generation != mine) return@Thread
                     val json = JSONObject(reply.substring(reply.indexOf('{'), reply.lastIndexOf('}') + 1))
                     val action = json.optString("action")
                     val target = json.optString("target")
@@ -43,7 +49,8 @@ object Agent {
                     if (action == "done") { finish(c, s, text.ifEmpty { "صافي ساليت" }); return@Thread }
                     if (action == "ask") { finish(c, s, text); return@Thread }
                     val signature = "$action|$target|$text"
-                    if (signature == last) { finish(c, s, "وقفت، بقيت كنعاود نفس الحاجة"); return@Thread }
+                    val repeatable = action in listOf("scroll_down", "scroll_up", "next_video", "back")
+                    if (!repeatable && signature == last) { finish(c, s, "وقفت، بقيت كنعاود نفس الحاجة"); return@Thread }
                     last = signature
                     note = ""
                     val ok = onMain {
@@ -65,6 +72,7 @@ object Agent {
                         val blocked = s.blocked
                         if (blocked != null) {
                             pending = goal
+                            pendingLabel = blocked
                             finish(c, s, "وقفت قبل ما نبرك على «$blocked». قول «حسيسة أكد» إلا بغيتي نكمل")
                             return@Thread
                         }
@@ -74,7 +82,7 @@ object Agent {
                 }
                 finish(c, s, "طولت بزاف ووقفت")
             } catch (e: Exception) {
-                finish(c, s, "وقع مشكل: ${e.message}")
+                if (generation == mine) finish(c, s, "وقع مشكل: ${e.message}")
             }
         }.start()
     }
@@ -113,9 +121,10 @@ object Agent {
             .put("contents", JSONArray().put(JSONObject()
                 .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject().put("temperature", 0.2))
-        val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + key(c))
+        val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
             .openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
+        conn.setRequestProperty("x-goog-api-key", key(c))
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         conn.connectTimeout = 20000
