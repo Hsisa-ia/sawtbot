@@ -11,12 +11,11 @@ object Names {
         'ڤ' to "v", 'گ' to "g", 'چ' to "sh"
     )
 
-    // كيحول السمية لحروف ساكنة، باش العربية واللاتينية يتلاقاو
     fun key(name: String): String {
         var s = name.lowercase().trim()
-        s = s.replace("ch", "sh").replace("tch", "sh").replace("ou", "w")
-            .replace("oo", "w").replace("ee", "y").replace("ph", "f")
-            .replace("ck", "k").replace("qu", "q").replace("x", "ks")
+        s = s.replace("ch", "sh").replace("ou", "w").replace("oo", "w")
+            .replace("ee", "y").replace("ph", "f").replace("ck", "k")
+            .replace("qu", "q").replace("x", "ks")
         val out = StringBuilder()
         for (c in s) {
             when {
@@ -25,8 +24,6 @@ object Names {
                 c.isDigit() -> out.append(c)
             }
         }
-        return out.toString()
-            .replace(Regex("[aeiou]"), "")
-            .replace(Regex("(.)\\1+"), "$1")
+        return out.toString().replace(Regex("[aeiou]"), "").replace(Regex("(.)\\1+"), "$1")
     }
 }
