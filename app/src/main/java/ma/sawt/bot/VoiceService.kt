@@ -64,7 +64,7 @@ class VoiceService : Service(), RecognitionListener {
             NotificationChannel("bot", "حسيسة", NotificationManager.IMPORTANCE_LOW)
         )
         val note = Notification.Builder(this, "bot")
-            .setContentTitle("حسيسة كتسمع، قول حسيسة قبل الأمر")
+            .setContentTitle("حسيسة كتسمع")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
         if (Build.VERSION.SDK_INT >= 30)
@@ -89,7 +89,7 @@ class VoiceService : Service(), RecognitionListener {
 
     fun toggleContinuous() {
         continuous = !continuous
-        toast(if (continuous) "كنسمع... قول حسيسة قبل الأمر" else "سكت")
+        toast(if (continuous) "كنسمع..." else "سكت")
         if (continuous) listen() else stopListening()
     }
 
@@ -123,7 +123,7 @@ class VoiceService : Service(), RecognitionListener {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-MA")
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-MA")
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         )
         recognizer = r
     }
@@ -137,13 +137,9 @@ class VoiceService : Service(), RecognitionListener {
     private fun handle(heard: String) {
         val words = heard.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val i = words.indexOfFirst { Commands.norm(it) in wakeWords }
-        val pressed = direct
         direct = false
-        if (i < 0 && !pressed) {
-            toast("سمعت: $heard (قول حسيسة الأول)")
-            return
-        }
-        val command = words.drop(i + 1).joinToString(" ")
+        // "حسيسة" ولات اختيارية
+        val command = words.drop(if (i == 0) 1 else 0).joinToString(" ")
         if (command.isEmpty()) { say("آه، شنو بغيتي؟"); return }
 
         val first = Commands.norm(command).split(" ").firstOrNull() ?: ""
@@ -154,7 +150,7 @@ class VoiceService : Service(), RecognitionListener {
             speaking = false
             continuous = false
             stopListening()
-            toast("سكت، برك على الميك باش نعاود نسمع")
+            toast("سكت، برك مطولا على الميك باش نعاود نسمع")
             return
         }
 
@@ -163,16 +159,30 @@ class VoiceService : Service(), RecognitionListener {
             toast("شعل التحكم (Accessibility) هو الأول")
             return
         }
-        toast(command)
+        control.show(command)
         val whole = Commands.norm(command)
-        if (first == "اكد") { Agent.confirm(this, control); return }
+        if (whole in listOf("اكد", "وافق", "موافق")) { Agent.confirm(this, control); return }
         if (whole.contains("اشعارات") || whole.contains("وصلني")) {
             say(Notifications.instance?.summary() ?: "شعل قراية الإشعارات هو الأول")
             return
         }
         if (whole == "قرا الشاشه" || whole == "قري الشاشه") { say(control.readScreen()); return }
+        // أمر جديد كيقطع اللي قبل
+        val previous = Agent.interrupt()
+        handler.removeCallbacks(stepper)
+        // الأوامر القصيرة بلا AI، والجمل الطويلة كتمشي كاملة ل Gemini
+        val count = whole.split(" ").size
+        val freeText = first in listOf("كتب", "صيفط", "قلب")
+        if (Agent.key(this).isNotEmpty() && (previous != null || (count > 4 && !freeText))) {
+            val goal = if (previous == null) command
+                else "$command\n(الأمر اللي قبل، استعملو غير إلا كان الجديد كيصححو ولا كيكملو: $previous)"
+            Agent.ask(this, control, goal)
+            return
+        }
         runSteps(control, Commands.splitSteps(command), 0)
     }
+
+    private var stepper = Runnable {}
 
     private fun runSteps(control: ControlService, steps: List<String>, at: Int) {
         if (at >= steps.size) return
@@ -182,8 +192,10 @@ class VoiceService : Service(), RecognitionListener {
             else toast("ما عرفتش: " + steps[at])
             return
         }
-        if (at + 1 < steps.size)
-            handler.postDelayed({ runSteps(control, steps, at + 1) }, 2200)
+        if (at + 1 < steps.size) {
+            stepper = Runnable { runSteps(control, steps, at + 1) }
+            handler.postDelayed(stepper, 2200)
+        }
     }
 
     override fun onError(error: Int) {
@@ -214,6 +226,9 @@ class VoiceService : Service(), RecognitionListener {
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
-    override fun onPartialResults(partialResults: Bundle?) {}
+    override fun onPartialResults(partialResults: Bundle?) {
+        val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+        if (!t.isNullOrBlank()) ControlService.instance?.show(t)
+    }
     override fun onEvent(eventType: Int, params: Bundle?) {}
 }
