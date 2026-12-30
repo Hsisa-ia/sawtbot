@@ -3,7 +3,16 @@ package ma.sawt.bot
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.view.Display
+import android.view.View
+import android.widget.TextView
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Bundle
@@ -17,6 +26,11 @@ import android.widget.Button
 class ControlService : AccessibilityService() {
     companion object { var instance: ControlService? = null }
     private var bubble: Button? = null
+    private var caption: TextView? = null
+    private var dot: View? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val shots = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val hideCaption = Runnable { caption?.visibility = View.GONE }
     var guard = false
     var blocked: String? = null
     var allowed: String? = null
@@ -67,6 +81,104 @@ class ControlService : AccessibilityService() {
         }
         wm.addView(b, params)
         bubble = b
+
+        val t = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xE6000000.toInt())
+            setPadding(24, 14, 24, 14)
+            maxWidth = resources.displayMetrics.widthPixels * 3 / 4
+            visibility = View.GONE
+        }
+        val p = overlay(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        p.y = 120
+        wm.addView(t, p)
+        caption = t
+    }
+
+    private fun overlay(w: Int, h: Int) = WindowManager.LayoutParams(w, h,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT)
+
+    // الفقاعة ديال النص
+    fun show(text: String) {
+        main.post {
+            caption?.let {
+                it.text = text
+                it.visibility = View.VISIBLE
+                main.removeCallbacks(hideCaption)
+                main.postDelayed(hideCaption, 4000)
+            }
+        }
+    }
+
+    // النقطة الحمرا فين كيضغط
+    private fun showDot(x: Float, y: Float) {
+        val wm = getSystemService(WindowManager::class.java)
+        dot?.let { wm.removeView(it) }
+        val v = View(this)
+        v.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCCFF0000.toInt()) }
+        val p = overlay(60, 60)
+        p.flags = p.flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        p.gravity = Gravity.TOP or Gravity.LEFT
+        p.x = x.toInt() - 30
+        p.y = y.toInt() - 30
+        wm.addView(v, p)
+        dot = v
+        main.postDelayed({ if (dot === v) { wm.removeView(v); dot = null } }, 500)
+    }
+
+    // تصويرة الشاشة (Android 11 وفوق)، كتعيط ليها من برا ال main thread
+    fun screenshot(): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        val result = java.util.concurrent.CompletableFuture<String?>()
+        main.post { bubble?.visibility = View.INVISIBLE; caption?.visibility = View.GONE }
+        Thread.sleep(150)
+        takeScreenshot(Display.DEFAULT_DISPLAY, shots, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
+                val hard = Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)
+                val soft = hard?.copy(Bitmap.Config.ARGB_8888, false)
+                s.hardwareBuffer.close()
+                if (soft == null) { result.complete(null); return }
+                val small = Bitmap.createScaledBitmap(soft, 720, soft.height * 720 / soft.width, true)
+                val out = java.io.ByteArrayOutputStream()
+                small.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                result.complete(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+            }
+            override fun onFailure(errorCode: Int) { result.complete(null) }
+        })
+        return try { result.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+        catch (e: Exception) { null }
+        finally { main.post { bubble?.visibility = View.VISIBLE } }
+    }
+
+    // واش فهاد البلاصة كاين زر خطير
+    private fun safeAt(x: Float, y: Float): Boolean {
+        if (!guard) return true
+        val under = nodes().filter { it.isVisibleToUser && it.isClickable && bounds(it).contains(x.toInt(), y.toInt()) }
+            .minByOrNull { bounds(it).width().toLong() * bounds(it).height() } ?: return true
+        val hit = (listOf(label(under)) + shortLabels(under)).firstOrNull { n -> risky.any { n.contains(it) } }
+            ?: return true
+        if (hit == allowed) { allowed = null; return true }
+        blocked = hit
+        return false
+    }
+
+    fun draw(points: List<Pair<Float, Float>>): Boolean {
+        if (points.size < 2) return false
+        val m = resources.displayMetrics
+        val xy = points.map {
+            it.first.coerceIn(0f, 1f) * m.widthPixels to it.second.coerceIn(0f, 1f) * m.heightPixels
+        }
+        if (!safeAt(xy[0].first, xy[0].second) || !safeAt(xy.last().first, xy.last().second)) return false
+        val path = Path()
+        path.moveTo(xy[0].first, xy[0].second)
+        xy.drop(1).forEach { path.lineTo(it.first, it.second) }
+        showDot(xy[0].first, xy[0].second)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 800)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
     fun pkg(): String = rootInActiveWindow?.packageName?.toString() ?: ""
@@ -234,6 +346,8 @@ class ControlService : AccessibilityService() {
                 allowed = null // التأكيد كيصلح مرة وحدة
             }
         }
+        val at = bounds(found)
+        showDot(at.exactCenterX(), at.exactCenterY())
         var n: AccessibilityNodeInfo? = found
         while (n != null) {
             if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
@@ -261,10 +375,16 @@ class ControlService : AccessibilityService() {
 
     fun type(value: String): Boolean {
         val f = field() ?: return false
+        if (f.isPassword) return false
         f.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         val args = Bundle()
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    fun enter(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false
+        return field()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) ?: false
     }
 
     fun paste(): Boolean = field()?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: false
@@ -307,8 +427,8 @@ class ControlService : AccessibilityService() {
     }
 
     fun tap(x: Float, y: Float): Boolean {
-        if (guard) return false
         val m = resources.displayMetrics
+        if (!safeAt(m.widthPixels * x, m.heightPixels * y)) return false
         return gesture(m.widthPixels * x, m.heightPixels * y, m.widthPixels * x, m.heightPixels * y, 80)
     }
 
@@ -321,6 +441,7 @@ class ControlService : AccessibilityService() {
     }
 
     private fun gesture(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        showDot(x1, y1)
         val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         val stroke = GestureDescription.StrokeDescription(path, 0, ms)
         return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
@@ -332,6 +453,8 @@ class ControlService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         bubble?.let { getSystemService(WindowManager::class.java).removeView(it) }
         bubble = null
+        caption?.let { getSystemService(WindowManager::class.java).removeView(it) }
+        caption = null
         instance = null
         return super.onUnbind(intent)
     }
