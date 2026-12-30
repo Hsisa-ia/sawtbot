@@ -65,7 +65,7 @@ object Commands {
     )
 
     // التطبيقات اللي الحساب فيهم غير ديال الشاشة
-    private val screenApps = listOf("youtube", "anime", "manga", "vending", "chrome", "via", "snaptube")
+    private val screenApps = listOf("youtube", "anime", "manga", "vending", "chrome", "via", "snaptube", "googlequicksearchbox")
 
     private val callVerbs = listOf("عيط", "اتصل", "صوني", "عيطي", "اتصلي")
 
@@ -246,7 +246,10 @@ object Commands {
     private fun search(s: ControlService, query: String) {
         if (query.isEmpty()) return
         clickAny(s, listOf("بحث", "Search", "Rechercher", "قلب"))
-        handler.postDelayed({ s.type(query) }, 800)
+        handler.postDelayed({
+            // من بعد الكتابة كنبركو على Enter باش يبانو النتائج
+            if (s.type(query)) handler.postDelayed({ s.enter() }, 500)
+        }, 800)
     }
 
     private fun reels(s: ControlService) {
