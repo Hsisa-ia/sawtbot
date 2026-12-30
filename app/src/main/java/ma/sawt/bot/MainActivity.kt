@@ -97,4 +97,12 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { addView(root) })
     }
+
+    // كتبدا تسمع بوحدها ملي تحل التطبيق
+    override fun onResume() {
+        super.onResume()
+        if (VoiceService.instance == null &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            startForegroundService(Intent(this, VoiceService::class.java))
+    }
 }
